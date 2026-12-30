@@ -453,15 +453,17 @@ test("5f. notes: read them first, then they're the teacher's own, hidden, and Un
   await item(NOTES).getByRole("link", { name: NOTES, exact: true }).click();
   const slides = see(page, "library-slide");
   await expect(slides).toHaveCount(14);
-  await expect(slides.nth(1)).toContainText("Question for the class");
   await expect(slides.nth(1)).toContainText("Because it is.");
-  await expect(slides.nth(1)).toContainText("Only you see this: Say this on slide 2");
-  await page.getByText("See the handout").filter({ visible: true }).click();
-  const handout = see(page, "library-handout");
+  await expect(slides.nth(1)).toContainText("Teaching notes: Say this on slide 2");
+  await see(page, "notes-inside").getByRole("button", { name: "Handout" }).click();
+  const handout = see(page, "notes-inside").getByTestId("handout");
   await expect(handout.getByTestId("handout-row")).toHaveCount(14);
   await expect(handout).not.toContainText(/hidden word|Because|Say this/);
   await plainWords();
   await noSideways();
+  await shot("library-notes-handout");
+  await handout.getByRole("button", { name: "See slide 2", exact: true }).click();
+  await expect(see(page, "notes-where")).toHaveText("Slide 2 of 14");
   await shot("library-notes");
   await page.setViewportSize({ width: 390, height: 844 });
   await noSideways();
@@ -478,7 +480,7 @@ test("5f. notes: read them first, then they're the teacher's own, hidden, and Un
   await see(other, "library-in-classes").getByRole("link").click();
   await expect(other).toHaveURL(/\/notes\//);
   await expect(other.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText(NOTES);
-  await expect(other.locator("main").filter({ visible: true })).toContainText("slide 14");
+  await expect(other.locator("main").filter({ visible: true })).toContainText("Slide 14 of 14");
   await shot("library-notes-in-class", other);
   // Taken back, its page leaves Recent too.
   const made = new URL(other.url()).pathname;

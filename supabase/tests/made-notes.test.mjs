@@ -166,7 +166,7 @@ test('a page that thinks students can\'t see the notes can\'t save words once th
   assert.ok(await read(x.ana, x.note, 'student'));
 });
 
-test('only the class\'s teachers change them; files and slides don\'t mix; a past class stays as it is', async () => {
+test('only the class\'s teachers change them; the slides stay the ones made here; a past class stays as it is', async () => {
   const x = await setup();
   await show(x.t, x.note);
   for (const who of [x.ana, x.t2]) {
@@ -177,7 +177,9 @@ test('only the class\'s teachers change them; files and slides don\'t mix; a pas
   }
   await rejects(s.as(x.t, "update public.note_slides set title = 'x' where id = $1", [x.first]), '42501');
   const google = JSON.stringify({ provider: 'docs', google_id: 'd:madeUpFile00001', sharing: 'open' });
-  await rejects(call(x.t, "save_notes_part($1, 'student', $2::jsonb)", [x.note, google]), '22023', /made in STEMwise/);
+  await rejects(call(x.t, "save_notes_part($1, 'slides', $2::jsonb)", [x.note, google]), '22023', /made in STEMwise/);
+  await rejects(call(x.t, "save_notes_part($1, 'slides', $2::jsonb)", [x.note, JSON.stringify({ provider: 'made' })]), '22023', /made in STEMwise/);
+  await rejects(call(x.ana, "save_notes_part($1, 'student', $2::jsonb)", [x.note, google]), '42501');
   await rejects(call(x.t, "save_notes_part($1, 'student', null)", [x.note]), '22023', /made in STEMwise/);
   const files = await call(x.t, "new_notes($1, $2, null, 'Files', $3::jsonb)", [x.c.courseId, x.unit, `{"student": ${google}}`]);
   await rejects(slide(x.t, files, { title: 'x' }), '22023', /these notes are files/);
@@ -232,6 +234,61 @@ test('once shown, changes wait and go out together; another window\'s are notice
   await call(x.t, "keep_unsaved_edits('notes', $1, $2::jsonb, $3)", [x.note, '[{"key": "a", "op": "slide", "value": {}, "lines": []}]', v1]);
   await call(x.t, 'remove_unit_note($1)', [x.note]);
   assert.deepEqual(await s.owner('select 1 from public.unsaved_edits where item_id = $1', [x.note]), []);
+});
+
+test('a teacher\'s own handout or answer key in place of the one made here, and back', async () => {
+  const x = await setup();
+  await show(x.t, x.note);
+  await give(x.t, x.note, [x.p1]);
+  const uses = async () => (await s.owner('select item_kind, file_id from public.content_file_uses where item_id = $1 order by 1, 2', [x.note])).map((u) => `${u.item_kind} ${u.file_id}`);
+  const before = await uses();
+  const own = await picture(x.t, 'My page.png');
+  const mine = (part, source) => call(x.t, 'save_notes_part($1, $2, $3::jsonb)', [x.note, part, JSON.stringify(source)]);
+  const partOf = (who, part) => s.as(who, 'select provider, file_id from public.note_parts where note_id = $1 and part = $2', [x.note, part]);
+
+  await mine('student', { file_id: own });
+  for (const who of [x.t, x.ana, x.observer]) assert.equal(await read(who, x.note, 'student'), null, 'the page made here is put away');
+  assert.deepEqual(await partOf(x.ana, 'student'), [{ provider: null, file_id: own }]);
+  // Their own page's file opens; what's only on the page put away doesn't.
+  assert.deepEqual([await opens(x.ben, own), await opens(x.ben, x.pics.page), await opens(x.ben, x.pics.answer)], [true, false, false]);
+  assert.ok((await read(x.ana, x.note, 'finished')).length, 'the answer key is still the one made here');
+  assert.equal(await read(x.ben, x.note, 'finished'), null);
+  assert.ok(await opens(x.ana, x.pics.answer));
+
+  // Changing a slide leaves their page where it is, and still changes the answer key.
+  const later = await picture(x.t, 'Later.png');
+  await slide(x.t, x.note, { ...ASK, answer_html: ASK.answer_html + shown(later) }, (await s.owner('select id from public.note_slides where note_id = $1 and position = 2', [x.note]))[0].id);
+  assert.deepEqual([await opens(x.ben, own), await opens(x.ana, later), await opens(x.ben, later), await opens(x.ana, x.pics.answer)], [true, true, false, false]);
+  await slide(x.t, x.note, { ...ASK, answer_html: ASK.answer_html + shown(x.pics.answer) }, (await s.owner('select id from public.note_slides where note_id = $1 and position = 2', [x.note]))[0].id);
+
+  // A link for the answer key: only the period that has it gets it.
+  await mine('finished', { provider: 'docs', google_id: 'd:madeUpFile00001', sharing: 'open' });
+  assert.equal((await partOf(x.ana, 'finished')).length, 1);
+  assert.equal((await partOf(x.ben, 'finished')).length, 0);
+  assert.equal(await read(x.ana, x.note, 'finished'), null);
+  assert.equal(await opens(x.ana, x.pics.answer), false);
+
+  // Back: everything as it was.
+  await mine('student', { provider: 'made' });
+  await mine('finished', { provider: 'made' });
+  assert.deepEqual(await uses(), before);
+  assert.ok((await read(x.ben, x.note, 'student')).length);
+  assert.ok((await read(x.ana, x.note, 'finished')).length);
+  assert.equal(await read(x.ben, x.note, 'finished'), null);
+  assert.equal(await opens(x.ben, own), false);
+  await rejects(mine('student', { provider: 'made', google_id: 'd:madeUpFile00001' }), '22023');
+
+  // A copied class keeps what each is.
+  await mine('student', { file_id: own });
+  const now = await createCourse(s, x.t, 'Biology', ['P1'], '2027-28');
+  await call(x.t, 'copy_class($1, $2, null, true)', [x.c.courseId, now.courseId]);
+  const [copy] = await s.owner("select n.id from public.unit_notes n join public.activities a on a.note_id = n.id where a.course_id = $1 and a.kind = 'notes'", [now.courseId]);
+  assert.deepEqual(await s.owner('select part, provider, file_id from public.note_parts where note_id = $1 order by part', [copy.id]), [
+    { part: 'finished', provider: 'made', file_id: null },
+    { part: 'slides', provider: 'made', file_id: null },
+    { part: 'student', provider: null, file_id: own },
+  ]);
+  assert.equal((await s.owner('select 1 from public.content_file_uses where item_id = $1', [copy.id])).length, (await uses()).length);
 });
 
 test('a copied class has its own slides, with their pictures; changing one leaves the other', async () => {

@@ -1,12 +1,24 @@
-import { Card } from "@/app/ui/card";
-import { Handout } from "@/app/ui/handout";
-import { RichContent } from "@/app/ui/rich-content";
-import type { LibraryItem } from "@/lib/library/kinds";
-import { handoutOf, SLIDE_KINDS, type Slide } from "@/lib/made-notes";
+"use client";
 
-// What's in the library's notes (docs/library-design.md §9), to read before
-// adding them: every slide with its answer and teaching notes, then the
-// handout as students get it.
+import { useMemo, useState } from "react";
+import { Card } from "@/app/ui/card";
+import { NotesPages, PageStrip, SlideStrip } from "@/app/ui/notes-pages";
+import { NotesView, usePlaces, WhenNear } from "@/app/ui/notes-view";
+import { SlidePicture } from "@/app/ui/slide-view";
+import type { LibraryItem } from "@/lib/library/kinds";
+import { handoutOf, type Slide } from "@/lib/made-notes";
+import type { FileMap } from "@/lib/rich-render";
+
+// What's in the library's notes (docs/library-design.md §9), to look through
+// before adding them: the same view as in a class, with nothing to change.
+
+type View = "slides" | "student" | "finished";
+const VIEWS = [
+  { id: "slides", label: "Slides" },
+  { id: "student", label: "Handout" },
+  { id: "finished", label: "Answer key" },
+];
+const NO_FILES: FileMap = {};
 
 export function NotesInside({ item, slides }: { item: LibraryItem; slides: Slide[] | null }) {
   if (!slides)
@@ -15,45 +27,72 @@ export function NotesInside({ item, slides }: { item: LibraryItem; slides: Slide
         <p className="px-5 py-3 text-sm text-slate-700">We couldn’t load the slides. Reload the page to try again.</p>
       </Card>
     );
+  return <Inside title={item.name} slides={slides} />;
+}
+
+function Inside({ title, slides }: { title: string; slides: Slide[] }) {
+  const [view, setView] = useState<View>("slides");
+  const [empty, setEmpty] = useState(false);
+  const [pages, setPages] = useState(1);
+  const places = usePlaces();
+  const answers = view === "finished";
+  const page = useMemo(() => ({ title, parts: handoutOf(slides, answers), files: NO_FILES, answers }), [title, slides, answers]);
   return (
-    <div className="space-y-5">
-      <Card title="Slides" description="In your class they’re your own copy: change them, move them, take some out or add more. Underlined words are blanks on the handout.">
-        <ol className="notes-inside divide-y divide-slate-300" data-testid="notes-inside">
+    <NotesView
+      testId="notes-inside"
+      label="Slides, handout and answer key"
+      views={VIEWS}
+      view={view}
+      onView={(v) => {
+        setView(v as View);
+        places.restart();
+      }}
+      places={places}
+      noun={view === "slides" ? "Slide" : "Page"}
+      count={view === "slides" ? slides.length : pages}
+      tools={
+        view === "slides" && (
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-navy max-sm:hidden">
+            <input type="checkbox" className="size-5" checked={empty} onChange={(e) => setEmpty(e.target.checked)} />
+            Show blanks empty
+          </label>
+        )
+      }
+      strip={view === "slides" ? <SlideStrip slides={slides} files={NO_FILES} notes={title} empty={empty} places={places} /> : <PageStrip {...page} places={places} />}
+    >
+      <p className="mb-4 text-sm text-slate-700">
+        {view === "slides" ? "In your class these are your own copy: change them, move them, take some out or add more." : answers ? "The handout with the words filled in. You choose when each period gets it." : "What students get, with a line for every word to fill in."}
+      </p>
+      {view === "slides" ? (
+        <ol className="space-y-8">
           {slides.map((s, i) => (
-            <li key={s.id} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2 px-5 py-3" data-testid="library-slide">
-              <span className="text-sm text-slate-600 tabular-nums">{i + 1}</span>
-              <div className="min-w-0 space-y-2">
-                <div>
-                  {(s.kind !== "notes" || s.section !== slides[i - 1]?.section) && (
-                    <p className="text-sm text-slate-600">{[s.section !== slides[i - 1]?.section && s.section, s.kind !== "notes" && SLIDE_KINDS.find((k) => k.id === s.kind)?.label].filter(Boolean).join(" · ")}</p>
-                  )}
-                  <h3 className="font-semibold text-navy">{s.title}</h3>
-                </div>
-                <RichContent html={s.html} files={{}} />
-                {s.answer && (
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">Answer</p>
-                    <RichContent html={s.answer} files={{}} />
-                  </div>
-                )}
-                {s.teaching && (
-                  <p className="text-sm text-slate-600">
-                    <b>Only you see this:</b> {s.teaching}
-                  </p>
-                )}
+            <li key={s.id} data-place data-testid="library-slide">
+              <div className="slide-frame" data-here={i === places.at || undefined}>
+                <WhenNear className="aspect-[1280/727]">
+                  <SlidePicture slide={s} files={NO_FILES} notes={title} empty={empty} />
+                </WhenNear>
               </div>
+              {s.teaching && (
+                <p className="mt-2 text-sm whitespace-pre-line text-slate-700">
+                  <b className="text-navy">Teaching notes:</b> {s.teaching}
+                </p>
+              )}
             </li>
           ))}
         </ol>
-      </Card>
-      <Card title="Handout" description="What students get. You choose when each period gets the answer key.">
-        <details className="px-5 py-3" data-testid="library-handout">
-          <summary className="cursor-pointer font-semibold text-brand-700">See the handout</summary>
-          <div className="mt-3">
-            <Handout title={item.name} parts={handoutOf(slides, false)} files={{}} answers={false} />
-          </div>
-        </details>
-      </Card>
-    </div>
+      ) : (
+        <NotesPages
+          key={view}
+          {...page}
+          slides={slides}
+          onPages={setPages}
+          verb="See"
+          onSlide={(i) => {
+            setView("slides");
+            places.goTo(i, true);
+          }}
+        />
+      )}
+    </NotesView>
   );
 }

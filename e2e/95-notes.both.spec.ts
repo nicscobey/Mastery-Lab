@@ -68,6 +68,8 @@ async function openUnit(page: Page) {
 const row = (page: Page) => unit(page, UNIT).locator('[data-testid="unit-row"][data-kind="notes"]').filter({ hasText: TITLE });
 
 /** On the notes' own page: gives one period the answer key, or takes it back. */
+/** One of the notes' views: Slides, Handout, Answer key or Videos. */
+const look = (page: Page, name: string) => page.getByTestId("own-notes").getByRole("group", { name: "Show" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
 async function answerKey(page: Page, period: string, on: boolean) {
   await page.getByTestId("by-period").click();
   await page.getByRole("checkbox", { name: `Answer key for ${period}` }).setChecked(on);
@@ -128,6 +130,13 @@ test("2. its page: rename, another file (uploaded), show; what's in it stays", a
   await signIn(page, f.teacherEmail);
   await page.goto(notesUrl);
   await expect(page.getByTestId("notes-visible")).toContainText("Hidden from students");
+  // The slides aren't shared, which is fine; the answer key can't be opened yet, and its name says so.
+  await expect(page.getByTestId("notes-card-slides")).toContainText("This isn’t shared, and that’s fine.");
+  await expect(page.getByRole("button", { name: /^Answer key.*something to fix$/ })).toBeVisible();
+  await look(page, "Handout");
+  await expect(page.getByTestId("notes-card-student").locator("iframe")).toHaveAttribute("src", /\/document\/d\/openPage0+\/preview/);
+  await shot(page, "page-handout");
+  await look(page, "Answer key");
   const finished = page.getByTestId("notes-card-finished");
   await finished.getByRole("button", { name: /Use a different file/ }).click();
   const change = page.getByTestId("change-part");
@@ -137,6 +146,9 @@ test("2. its page: rename, another file (uploaded), show; what's in it stays", a
   await expect(change).toHaveCount(0);
   await expect(finished).toContainText("cell key.pdf");
   await expect(finished).toContainText("Students can’t see it until you give it to them.");
+  await expect(page.getByRole("button", { name: "Answer key", exact: true })).toHaveAttribute("aria-pressed", "true");
+  // In the browser's own viewer, on the page.
+  await expect(finished.locator("iframe")).toHaveAttribute("src", `/notes/${idOf()}/finished`);
 
   await page.getByTestId("notes-title").fill(`${TITLE} (new)`);
   await expect(page.getByTestId("notes-page").getByText("Saved")).toBeVisible();
@@ -213,6 +225,7 @@ test("4. Present, come back, and give the answer key by period", async ({ page, 
   await expect(byPeriod).toHaveCount(0);
   await expect(page.getByTestId("toast")).toContainText(`“${TITLE}”: Every period has the handout, and Period 2 has the answer key.`);
   await page.goto(notesUrl);
+  await look(page, "Answer key");
   await expect(page.getByTestId("notes-given")).toHaveText("Period 2 has the answer key.");
 });
 
@@ -243,6 +256,7 @@ test("5. Period 2 and their observer read it; Period 3 doesn't; taken back, it's
 
   await signIn(page, f.teacherEmail);
   await page.goto(notesUrl);
+  await look(page, "Answer key");
   await answerKey(page, "Period 2", false);
   await expect(page.getByTestId("notes-given")).toHaveCount(0);
   await signIn(page, f.student.email);
@@ -253,6 +267,7 @@ test("5. Period 2 and their observer read it; Period 3 doesn't; taken back, it's
 test("6. videos: with the handout or the answer key, in order, one not shared; a period has only its own", async ({ page }) => {
   await signIn(page, f.teacherEmail);
   await page.goto(notesUrl);
+  await look(page, "Videos");
   const card = page.getByTestId("notes-videos");
   const rows = card.getByTestId("notes-video-row");
   const popUp = page.getByTestId("video-pop-up");
@@ -296,8 +311,11 @@ test("6. videos: with the handout or the answer key, in order, one not shared; a
   await expect(rows.nth(1).getByTestId("share-help")).toBeVisible();
   await shot(page, "videos");
   await onPhone(page, "videos", rows.nth(1));
+  await expect(page.getByRole("button", { name: /^Videos \(3\).*something to fix$/ })).toBeVisible();
   await answerKey(page, "Period 2", true);
+  await look(page, "Answer key");
   await expect(page.getByTestId("notes-given")).toHaveText("Period 2 has the answer key.");
+  await look(page, "Videos");
   await expect(rows.nth(2).getByTestId("notes-video-status")).toHaveText("Periods with the answer key can watch this.");
 
   // Period 3: the two with the handout. One isn't shared, and says who to tell.
@@ -332,6 +350,7 @@ test("6. videos: with the handout or the answer key, in order, one not shared; a
   // Changed and taken out.
   await signIn(page, f.teacherEmail);
   await page.goto(notesUrl);
+  await look(page, "Videos");
   await rows.nth(2).getByLabel("Students get it").selectOption({ label: "With the handout" });
   await expect(rows.nth(2).getByTestId("notes-video-status")).toHaveText("Students can watch this.");
   await rows.nth(0).getByRole("button", { name: /Change title or link/ }).click();
@@ -346,6 +365,7 @@ test("6. videos: with the handout or the answer key, in order, one not shared; a
 test("7. one press gives every period the answer key; hidden notes ask first, and Undo puts it back as it was", async ({ page }) => {
   await signIn(page, f.teacherEmail);
   await page.goto(notesUrl);
+  await look(page, "Answer key");
   const state = page.getByTestId("notes-visible");
   const given = page.getByTestId("notes-given");
   const toast = page.getByTestId("toast");
@@ -442,6 +462,7 @@ test("7b. by period: Period 3 waits for all of it, on every page, until it's giv
   await expect(page.getByTestId("notes-show")).toHaveText("Show to Period 2");
   await page.getByTestId("notes-show").click();
   await expect(page.getByTestId("notes-visible")).toContainText("Only Period 2 can see them");
+  await look(page, "Answer key");
   await page.getByTestId("give-all").click();
   await acceptConfirm(page, "Give every period the answer key? Period 3 can’t open the handout yet. This gives it that too.");
   await expect(page.getByTestId("notes-visible")).toContainText("Students can see them");

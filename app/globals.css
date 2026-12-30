@@ -406,6 +406,7 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 .handout-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2rem; padding: 0.75rem 1rem; }
 .handout-title { font-size: 1.125rem; font-weight: 700; color: #003260; }
 .handout-name { font-size: 0.875rem; }
+.handout:not(.handout-print > *) .handout-name { display: none; }
 .handout-section { padding: 0.375rem 1rem; border-top: 1px solid #cbd5e1; background: #f1f5f9; font-weight: 700; color: #003260; }
 .handout-row { display: grid; gap: 0.25rem 1.5rem; padding: 0.75rem 1rem; border-top: 1px solid #cbd5e1; }
 .handout-ask { font-weight: 700; overflow-wrap: anywhere; }
@@ -413,26 +414,88 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 .handout-lines { margin-top: 0.25rem; }
 .handout-lines span { display: block; height: 2rem; border-bottom: 1px solid #64748b; }
 @media (min-width: 640px) { .handout-row { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); } }
-.handout-print { border: 0; border-radius: 0; }
-.handout-print .handout-top { padding-inline: 0; }
-.handout-print .handout-row { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); break-inside: avoid; border: 1px solid #475569; border-top: 0; padding: 0; gap: 0; }
+/* The page as it prints, on paper and on the screen (app/ui/paper-pages.tsx). */
+.handout-print > .handout { border: 0; border-radius: 0; overflow: visible; }
+.handout-print .handout-top { padding: 0 0 0.75rem; }
+.handout-print .handout-section { margin-top: -1px; border: 1px solid #475569; break-after: avoid; }
+/* Every row has its whole border, over the last pixel of the one above: at the top of a page it still has a top. */
+.handout-print .handout-row { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); margin-top: -1px; break-inside: avoid; border: 1px solid #475569; padding: 0; gap: 0; }
 .handout-print .handout-row > * { padding: 0.5rem 0.75rem; }
-.handout-print .handout-row > * + * { border-left: 1px solid #475569; }
-.handout-print .handout-row .fill-line { height: 1.6em; vertical-align: baseline; }
+.handout-print .handout-row > .handout-ask + * { border-left: 1px solid #475569; }
+.handout-print .handout-row :is(.fill-line, .fill-box) { height: 1.75em; min-height: 0; vertical-align: baseline; font-size: inherit; }
+.handout-print .handout-row .fill-typed { height: auto; }
 /* Paper can't scroll: a table takes the width there is, and the lines in it fit its columns. */
 .handout-print .rich-text table { display: table; overflow: visible; }
-.handout-print .rich-text td .fill-line { min-width: 0 !important; max-width: 13ch; }
-.handout-print .rich-text table:has(tr > :nth-child(5)) td .fill-line { max-width: 9ch; }
-.handout-print .handout-section { border: 1px solid #475569; break-after: avoid; }
-.handout-print section { border-top: 1px solid #475569; }
+.handout-print .rich-text td :is(.fill-line, .fill-box) { min-width: 0 !important; max-width: 13ch; }
+.handout-print .rich-text table:has(tr > :nth-child(5)) td :is(.fill-line, .fill-box) { max-width: 9ch; }
+.handout-print textarea { height: 6rem; resize: none; }
 
-/* A slide on the screen: its text is as big as fits (app/ui/present-notes.tsx). */
+/* Sheets of paper on the screen, 8.5 by 11 inches at 96 dots an inch, drawn smaller where there's less room. */
+.sheets { position: relative; }
+.sheets-in { position: absolute; top: 0; left: 0; width: 816px; transform-origin: 0 0; }
+.sheets-in > .sheet { position: absolute; left: 0; width: 816px; background: #fff; box-shadow: 0 2px 12px rgb(15 23 42 / 0.35); }
+.sheets-flow { position: relative; padding: 48px; }
+.sheets[data-flat] > .sheets-in { position: static; width: auto; transform: none !important; }
+.sheets[data-flat] .sheet { display: none; }
+.sheets[data-flat] .sheets-flow { padding: 0; }
+@media print {
+  .sheets, .sheets-in { position: static; width: auto; height: auto !important; transform: none !important; }
+  .sheets-in > .sheet { display: none; }
+  .sheets-flow { padding: 0; }
+  .handout-print [data-keep] { margin-top: -1px !important; }
+  .printed-pair { break-after: page; margin: 0 !important; }
+  .printed-pair:last-child { break-after: auto; }
+}
+
+/* A slide as a picture (app/ui/slide-view.tsx): always 1280 by 727, drawn to the size there is. */
+.slide-picture { position: relative; overflow: hidden; aspect-ratio: 1280 / 727; background: #fff; color: #0f172a; }
+.slide-picture > .present { position: absolute; top: 0; left: 0; display: flex; width: 1280px; height: 727px; transform-origin: 0 0; }
+.slide-picture .present-page { overflow: hidden; }
+
+/* Black and white: nothing is told apart by its color, and little ink goes on the paper. Answers are bold, in a box. */
+.ink-bw :is(.handout, .present), .ink-bw :is(.handout, .present) *, .ink-bw :is(.handout, .present) *::before { color: #000 !important; }
+.ink-bw .handout-print .handout-section { border: 0; border-top: 3px solid #000; border-bottom: 1px solid #000; background: #fff; padding-inline: 0; font-size: 1.05rem; }
+.ink-bw .handout-print section + section .handout-section { border-top-width: 4px; }
+.ink-bw .handout-print .handout-row, .ink-bw .handout-print .handout-row > .handout-ask + * { border-color: #000; }
+.ink-bw .handout-print .fill-line { border-color: #000; }
+.ink-bw .handout-lines span { border-color: #000; }
+.ink-bw .handout .fill-word, .ink-bw .present .fill-word.open { border: 2px solid #000; border-radius: 4px; background: #fff !important; padding: 0 0.3em; font-weight: 700; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.ink-bw .handout .rich-text :is(p, li):has(.fill-word) { line-height: 1.9; }
+.ink-bw .handout-answer { border: 2px solid #000; border-radius: 4px; padding: 0.4rem 0.75rem 0.5rem; }
+.ink-bw .rich-text mark { background: none !important; font-weight: 700; }
+.ink-bw .rich-text blockquote { border: 1px solid #000 !important; background: #fff !important; }
+.ink-bw .rich-text :is(th, td) { border-color: #000 !important; background: #fff !important; }
+.ink-bw .rich-text [class*="box-"] { border: 1px solid #000 !important; background: #fff !important; }
+.ink-bw .rich-text .drawing { background: #fff !important; }
+.ink-bw .rich-text .drawing img { filter: grayscale(1); }
+.ink-bw .rich-text :is(.drawing-balance-cover, .drawing-bca-cover) img { filter: grayscale(1) invert(1); }
+.ink-bw .rich-text :is(.drawing-same-atoms, .drawing-hydrogen-and-oxygen, .drawing-three-steps, .drawing-there-by, .drawing-one-to-three) { border: 1px solid #000; }
+.ink-bw .rich-text :is(.drawing-three-steps, .drawing-there-by, .drawing-one-to-three) p { border: 1.5px solid #000; background: #fff !important; }
+.ink-bw .rich-text .drawing-one-to-three p:nth-of-type(1), .ink-bw .rich-text .drawing-there-by p:nth-of-type(2) { border: 0; }
+.ink-bw .rich-text .drawing-there-by p:nth-of-type(2)::after { background: #000; }
+.ink-bw .present .fill-word:not(.open), .ink-bw .present .fill-word:not(.open) * { color: transparent !important; }
+.ink-bw .present-bar { border-bottom: 3px solid #000; background: #fff; }
+.ink-bw .present-title { border-color: #000; }
+.ink-bw .present-answer { border: 3px solid #000; background: #fff; }
+.ink-bw .present-answer-tab { left: -3px; border: 3px solid #000; border-bottom: 0; background: #fff; }
+.ink-bw .present .rich-text > ol > li::before { background: #fff; box-shadow: inset 0 0 0 2px #000; }
+.ink-bw .present .rich-text tr > th:has(+ td) { border: 1px solid #000; }
+.ink-bw .present-panel { border-left: 3px solid #000; background: #fff; }
+.ink-bw .present-cover h2::after { background: #000; }
+/* The colors that say something go on the paper too, whatever the browser's own choice. */
+:is(.ink-bw, .ink-color) :is(.handout, .present), :is(.ink-bw, .ink-color) :is(.handout, .present) * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+
+/* A slide on the screen: its text is as big as fits (app/ui/slide-view.tsx). Its sizes are all shares of the slide, so it
+   looks the same full screen, on the notes' page, as a small picture and on paper. */
+.present-slide { container: slide / size; }
+.present-page { padding: 3cqh 5cqw; }
+@container slide (max-width: 639px) { .present-page { padding: 3cqh 3cqw; } }
 .present .rich-text { font-size: 1em; line-height: 1.35; color: inherit; }
 .present .rich-text h2 { font-size: 1.2em; }
 .present .rich-text h3 { font-size: 1.1em; }
 .present .rich-text .file-picture figcaption { font-size: 0.7em; }
-.present .rich-text :is(.file-picture img, img) { width: auto; max-width: 100%; max-height: 50vh; }
-.present .rich-text .embed { max-width: min(100%, 90vh); }
+.present .rich-text :is(.file-picture img, img) { width: auto; max-width: 100%; max-height: 50cqh; }
+.present .rich-text .embed { max-width: min(100%, 90cqh); }
 .present .rich-text ul:not([data-type]) { padding-left: 1.2em; }
 .present .rich-text ol { padding-left: 1.5em; }
 .present .rich-text table { width: fit-content; max-width: 100%; }
@@ -444,9 +507,17 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 .present .rich-text mark:has(.fill-word:not(.open)) { background: none; }
 .present .fill-word.now { border-bottom-color: var(--color-accent-600); }
 /* The slides' look: a navy bar with a green line, and answers in a green box. */
-.present-bar { background: var(--color-navy); border-bottom: 0.18em solid var(--color-accent-600); color: #fff; padding: 0.45em 5vw; font-size: clamp(1.125rem, 2.6vw, 2.5rem); line-height: 1.2; font-weight: 700; }
+.present-bar { background: var(--color-navy); border-bottom: 0.18em solid var(--color-accent-600); color: #fff; padding: 0.45em 5cqw; font-size: max(1.125rem, 2.6cqw); line-height: 1.2; font-weight: 700; }
 .present-title { margin-bottom: 0.6em; border-bottom: 1px solid #cbd5e1; padding-bottom: 0.25em; font-size: 0.85em; line-height: 1.25; font-weight: 700; color: var(--color-navy); }
 .present-answer { position: relative; margin-top: 2.1em; border-left: 0.3em solid var(--color-accent-600); background: #f0f7f3; padding: 0.75em 1em; color: #0f3d23; }
+/* Typed right on the slide (app/ui/slide-editor.tsx). */
+.slide-typing :is(textarea, .present-bar input) { display: block; width: 100%; border: 0; border-radius: 0.2em; outline: 2px dashed currentColor; outline-offset: 0.12em; background: transparent; padding: 0; font: inherit; color: inherit; }
+.slide-typing .tiptap { outline: 2px dashed var(--color-navy) !important; outline-offset: 0.25em; border-radius: 0.2em; }
+.slide-typing textarea { overflow: hidden; resize: none; }
+.slide-typing :is(input, textarea)::placeholder { color: inherit; opacity: 0.75; font-weight: 400; }
+.slide-typing :is(input, textarea, .tiptap):focus { outline-style: solid !important; }
+.present .slide-typing .fill-word:not(.open) { background: var(--color-accent-100); border-bottom: 2px solid var(--color-navy) !important; color: var(--color-navy) !important; }
+.present .slide-typing .fill-word:not(.open) * { color: inherit !important; }
 .present-answer-tab { position: absolute; bottom: 100%; left: -0.4em; background: var(--color-accent-700); color: #fff; padding: 0.2em 0.9em; font-size: 0.6em; font-weight: 700; text-transform: uppercase; }
 .present .rich-text mark { background: var(--color-accent-100); color: var(--color-accent-800); font-weight: 700; }
 .present .rich-text :is(th, td) { border: 0; border-bottom: 1px solid #cbd5e1; background: none; padding: 0.15em 1.2em; text-align: center; }
@@ -456,7 +527,7 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 .present .rich-text > ol > li { position: relative; margin-bottom: 0.5em; padding-left: 1.9em; }
 .present .rich-text > ol > li::before { content: counter(list-item); position: absolute; left: 0; top: 0.1em; width: 1.65em; border-radius: 999px; background: var(--color-navy); color: #fff; font-size: 0.75em; line-height: 1.65em; font-weight: 700; text-align: center; }
 .present .rich-text .cols { gap: 1.5em; align-items: center; }
-@media (min-width: 640px) { .present .rich-text .cols { grid-template-columns: 1.5fr 1fr; } }
+@container slide (min-width: 640px) { .present .rich-text .cols { grid-template-columns: 1.5fr 1fr; } }
 .present .rich-text blockquote { margin: 0.75em 0; border: 0; border-radius: 0.4em; background: #e6eef7; padding: 0.6em 1em; font-style: normal; color: inherit; }
 /* A row's name, such as B, C or A, in a navy block, with lines around what's in the row. */
 .present .rich-text tr > th:has(+ td) { width: 2.2em; min-width: 0; border-bottom: 2px solid #fff; background: var(--color-navy); padding-inline: 0.7em; color: #fff; vertical-align: middle; }
@@ -465,9 +536,9 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 .present-cover { display: grid; align-items: center; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); }
 /* An equation stays on one line where it can (app/ui/present-notes.tsx). */
 .present .one-line .ta-center { white-space: nowrap; }
-.present-cover h2 { padding: 0 6vw; font-size: 1.5em; line-height: 1.2; font-weight: 700; color: var(--color-navy); }
+.present-cover h2 { padding: 0 6cqw; font-size: 1.5em; line-height: 1.2; font-weight: 700; color: var(--color-navy); }
 .present-cover h2::after { content: ""; display: block; width: 2.6em; height: 0.16em; margin-top: 0.9em; background: var(--color-accent-600); }
-.present-panel { display: grid; align-items: center; align-self: stretch; border-left: 0.3em solid var(--color-accent-600); background: var(--color-navy); padding: 1rem 1.5vw; }
+.present-panel { display: grid; align-items: center; align-self: stretch; border-left: 0.3em solid var(--color-accent-600); background: var(--color-navy); padding: 1rem 1.5cqw; }
 
 /* A drawing on a slide (lib/note-drawings.ts), and its words above and below it. */
 .rich-text .drawing { position: relative; width: 100%; max-width: 30rem; margin: 0.75rem auto; padding-block: 1.9em; container-type: inline-size; color: #003260; font-weight: 600; line-height: 1.3; }
@@ -529,9 +600,9 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 .present .rich-text :is(.drawing-balance, .drawing-two-waters) p { font-size: min(1em, 8cqw); }
 .present .rich-text td .fill-word:not(.open) { display: inline-block; min-width: 3em; }
 /* On a phone: a title slide has its panel under the title, and drawings and tables keep to the width. */
-@media (max-width: 639px) {
+@container slide (max-width: 639px) {
   .present-cover { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  .present-cover h2 { font-size: min(1.5em, 11vw); }
+  .present-cover h2 { font-size: min(1.5em, 11cqw); }
   .present-panel { border-left: 0; border-top: 0.3em solid var(--color-accent-600); }
   .present .rich-text :is(.drawing-balance-cover, .drawing-bca-cover) { max-width: 10rem; margin-block: 0.5rem; }
   .present .rich-text .drawing { width: 100%; font-size: 1rem; }
@@ -542,7 +613,7 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
   .present .rich-text .drawing-three-steps p + p::before { width: 1.7em; }
   .present .rich-text .drawing-water-and-peroxide p { white-space: normal; }
   .present-answer { padding-inline: 0.2em; }
-  .present .rich-text table { font-size: min(0.875rem, 3.7vw); }
+  .present .rich-text table { font-size: min(0.875rem, 3.7cqw); }
   .present .rich-text :is(th, td) { min-width: 0; padding-inline: 0.15em; }
   .present .rich-text td .fill-word:not(.open) { min-width: 2em; }
   .present .one-line :is(td, th), .present .one-line :is(td, th) .ta-center { white-space: normal; }
@@ -552,3 +623,37 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 .rich-text .fill-box { display: inline-block; max-width: 100%; min-height: 1.75rem; border: 0; border-bottom: 1.5px solid #475569; border-radius: 0.25rem 0.25rem 0 0; background: #f1f5f9; padding: 0 0.375rem; font: inherit; color: #003260; }
 .rich-text .fill-box:focus { outline: 2px solid #003260; outline-offset: 1px; background: #fff; }
 @media (pointer: coarse) { .rich-text .fill-box { min-height: 2.75rem; font-size: 1rem; } }
+
+/* Looking through notes (app/ui/notes-view.tsx): a bar that stays put, small pictures at the left, and every slide or page. */
+.notes-bar { position: sticky; top: 0; z-index: 20; margin-inline: -4px; border-bottom: 1px solid var(--color-itemline); background: var(--page, #fff); padding-inline: 4px; }
+.notes-strip { position: sticky; display: flex; flex-direction: column; gap: 0.75rem; overflow-y: auto; overscroll-behavior: contain; padding: 1rem 0.5rem 1rem 4px; scrollbar-width: thin; }
+@media (max-width: 1023px) { .notes-strip { display: none; } }
+.notes-thumb { display: block; width: 100%; border-radius: 6px; text-align: left; }
+.notes-thumb-picture { display: block; overflow: hidden; border-radius: 6px; outline: 1px solid var(--color-box); background: #fff; }
+.notes-thumb[aria-current] .notes-thumb-picture, .notes-thumb-page[aria-current] { outline: 3px solid var(--color-navy); outline-offset: 0; }
+.notes-thumb:hover .notes-thumb-picture { outline-color: var(--color-navy); }
+.notes-thumb-words { display: block; padding: 0.25rem 2px 0; font-size: 0.875rem; line-height: 1.25rem; color: var(--color-ink); overflow-wrap: anywhere; }
+.notes-thumb[aria-current] .notes-thumb-words { font-weight: 600; color: var(--color-navy); }
+.notes-thumb-page { position: absolute; inset: 0; width: 100%; border-radius: 2px; outline: 1px solid var(--color-box); }
+.notes-thumb-page > span { position: absolute; inset: 100% 0 auto; padding-top: 0.25rem; font-size: 0.875rem; line-height: 1.25rem; text-align: center; }
+.notes-warn { display: inline-flex; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; margin-left: 0.375rem; border-radius: 999px; background: #ffe08a; color: #573a00; font-size: 0.875rem; font-weight: 700; }
+.big-arrow { display: inline-flex; align-items: center; justify-content: center; width: 3.25rem; height: 2.75rem; border-radius: 8px; background: var(--color-navy); color: #fff; }
+.big-arrow:hover:not(:disabled) { background: var(--color-brand-800, #002245); }
+.big-arrow:disabled { background: #e2e8f0; color: #64748b; }
+.slide-frame { overflow: hidden; border: 1px solid var(--color-box); border-radius: 8px; background: #fff; box-shadow: 0 2px 10px rgb(15 23 42 / 0.12); }
+.slide-frame[data-here] { outline: 3px solid var(--color-navy); outline-offset: 1px; }
+.slide-frame > .present { aspect-ratio: 1280 / 727; }
+/* A row of the handout goes to its slide: said over the row, under the mouse or the keyboard. */
+.sheets-flow .handout-row { position: relative; }
+.handout-go { position: absolute; inset: 0; z-index: 1; display: flex; align-items: flex-start; justify-content: flex-end; padding: 6px; cursor: pointer; }
+.handout-go > span { border-radius: 6px; background: var(--color-navy); color: #fff; padding: 0.25rem 0.75rem; font-size: 1rem; font-weight: 600; opacity: 0; }
+.handout-go:is(:hover, :focus-visible) { outline: 3px solid var(--color-navy); outline-offset: -3px; }
+.handout-go:is(:hover, :focus-visible) > span { opacity: 1; }
+@media (hover: none) { .handout-go > span { opacity: 1; background: rgb(0 50 96 / 0.85); } }
+@media print { .notes-bar, .notes-strip, .handout-go { display: none !important; } }
+
+/* Two slides on a sheet, each as wide as the paper between its margins. */
+.printed-pair { display: grid; gap: 24px; }
+.printed-pair + .printed-pair { margin-top: 24px; }
+.printed-slide { width: 720px; break-inside: avoid; }
+.printed-slide > .slide-picture { border: 1px solid #475569; }

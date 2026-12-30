@@ -65,14 +65,25 @@ async function blank(page: Page, word: string) {
     return null;
   }, word);
   await page.mouse.dblclick(at!.x, at!.y);
-  await page.getByTestId("slide-words").getByRole("button", { name: "Make a blank" }).click();
+  await page.getByRole("button", { name: "Make a blank" }).click();
 }
-const saved = (page: Page) => expect(made(page).locator('[data-testid="saved-check"][data-visible="true"]')).toHaveCount(1);
+/** Slide `n`, with what's under it. */
+const block = (page: Page, n = 1) => made(page).getByTestId("slide").nth(n - 1);
+const saved = (page: Page, n = 1) => expect(block(page, n).locator('[data-testid="saved-check"][data-visible="true"]')).toHaveCount(1);
 async function openNotes(page: Page) {
   await page.goto(notesUrl);
   await closeTour(page);
-  await expect(words(page)).toBeVisible();
+  await expect(block(page).getByTestId("slide-heading")).toContainText("Slide 1 of");
 }
+/** Starts typing on slide `n`. */
+async function change(page: Page, n = 1) {
+  await block(page, n).getByRole("button", { name: "Change this slide" }).click();
+  await expect(block(page, n).getByTestId("slide-words").locator(".tiptap")).toBeVisible();
+}
+const inMenu = async (page: Page, n: number, menu: "slide-move" | "slide-add", item: string) => {
+  await block(page, n).getByTestId(menu).locator("summary").click();
+  await block(page, n).getByTestId(menu).getByRole("button", { name: item }).click();
+};
 const slideButton = (page: Page, name: string): Locator => made(page).getByTestId("slide-list").getByRole("button", { name });
 
 test("1. a teacher starts notes here, writes slides, and makes blanks", async ({ page }) => {
@@ -106,27 +117,37 @@ test("1. a teacher starts notes here, writes slides, and makes blanks", async ({
   await blank(page, "tissue");
   await expect(words(page).locator(".fill-word")).toHaveCount(1);
   // Again takes it off; by keyboard it goes back on.
-  await page.getByTestId("slide-words").getByRole("button", { name: "Make a blank" }).click();
+  await page.getByRole("button", { name: "Make a blank" }).click();
   await expect(words(page).locator(".fill-word")).toHaveCount(0);
   await page.keyboard.press("Control+Alt+b");
   await expect(words(page).locator(".fill-word")).toHaveCount(1);
   await saved(page);
 
-  await made(page).getByRole("button", { name: "Question for the class" }).click();
-  await expect(page.getByTestId("slide-heading")).toHaveText("Slide 2 of 2");
+  await inMenu(page, 1, "slide-add", "Question for the class");
+  await expect(block(page, 2).getByTestId("slide-heading")).toHaveText("Slide 2 of 2");
+  await expect(page.getByTestId("notes-where")).toHaveText("Slide 2 of 2");
   await page.getByTestId("slide-title").fill("Which organ is the largest?");
   await expect(page.getByTestId("slide-section")).toHaveValue("Warm-up");
   await page.getByTestId("slide-answer").locator(".tiptap").click();
   await page.keyboard.type("The skin");
-  await made(page).getByRole("button", { name: "Activity", exact: true }).click();
-  await expect(page.getByTestId("slide-heading")).toHaveText("Slide 3 of 3");
-  await expect(page.getByTestId("slide-on-handout")).not.toBeChecked();
+  // The one at the end of the page.
+  await made(page).getByRole("group", { name: "Add a slide at the end" }).getByRole("button", { name: "Activity" }).click();
+  await expect(block(page, 3).getByTestId("slide-heading")).toHaveText("Slide 3 of 3");
+  await expect(block(page, 3).getByTestId("slide-on-handout")).not.toBeChecked();
   await page.getByTestId("slide-title").fill("Stand up and stretch");
-  await saved(page);
+  await saved(page, 3);
 
   await openNotes(page);
   await expect(made(page).getByTestId("slide-list").getByRole("listitem")).toHaveCount(3);
-  await expect(slideButton(page, "What is a tissue?")).toContainText("1 blank");
+  // As the class sees it, with its blanks filled in, or empty.
+  const first = block(page).locator(".slide-picture");
+  await expect(first.getByRole("heading")).toHaveText("What is a tissue?");
+  await expect(first.locator(".present-bar")).toHaveText("Warm-up");
+  await expect(first.locator(".fill-word.open")).toHaveText("tissue");
+  await page.getByTestId("blanks-empty").check();
+  await expect(first.locator(".fill-word:not(.open)")).toHaveCount(1);
+  await page.getByTestId("blanks-empty").uncheck();
+  await change(page);
   await expect(words(page).locator(".fill-word")).toHaveCount(1);
   await shot(page, "editor");
   await onPhone(page, "editor");
@@ -135,11 +156,14 @@ test("1. a teacher starts notes here, writes slides, and makes blanks", async ({
 test("2. slides move and go; the handout and the answer key make themselves", async ({ page }) => {
   await signIn(page, f.teacherEmail);
   await openNotes(page);
-  await made(page).getByRole("button", { name: "Notes", exact: true }).click();
-  await expect(page.getByTestId("slide-heading")).toHaveText("Slide 2 of 4");
-  await made(page).getByRole("button", { name: "Move this slide down" }).click();
-  await expect(page.getByTestId("slide-heading")).toHaveText("Slide 3 of 4");
-  await made(page).getByRole("button", { name: "Remove this slide" }).click();
+  await inMenu(page, 1, "slide-add", "Notes");
+  await expect(page.getByTestId("notes-where")).toHaveText("Slide 2 of 4");
+  await page.getByTestId("slide-title").fill("On its way out");
+  await page.getByTestId("slide-done").click();
+  await inMenu(page, 2, "slide-move", "Move down one");
+  await expect(page.getByTestId("notes-where")).toHaveText("Slide 3 of 4");
+  await expect(block(page, 3).getByRole("heading", { name: "On its way out" })).toBeVisible();
+  await block(page, 3).getByRole("button", { name: "Remove slide 3" }).click();
   await acceptConfirm(page);
   await expect(made(page).getByTestId("slide-list").getByRole("listitem")).toHaveCount(3);
 
@@ -155,6 +179,56 @@ test("2. slides move and go; the handout and the answer key make themselves", as
   await expect(handout.locator(".fill-word")).toHaveText(["tissue"]);
   await expect(handout).toContainText("The skin");
   await expect(handout).not.toContainText("Stand up");
+  // A row goes to its slide, ready to change.
+  await handout.getByRole("button", { name: "Change this on slide 2" }).click();
+  await expect(page.getByTestId("slide-title")).toHaveValue("Which organ is the largest?");
+  await expect(page.getByTestId("notes-where")).toHaveText("Slide 2 of 3");
+});
+
+test("2b. through the slides by scrolling, keys, arrows and pictures; while typing, keys stay on the slide", async ({ page }) => {
+  await signIn(page, f.teacherEmail);
+  await openNotes(page);
+  const where = page.getByTestId("notes-where");
+  /** The slide is right under the bar that stays put. */
+  const atTop = (n: number) =>
+    expect
+      .poll(async () => {
+        const [bar, slide] = [await page.getByTestId("notes-bar").boundingBox(), await block(page, n).boundingBox()];
+        return Math.abs(slide!.y - bar!.y - bar!.height - 16);
+      })
+      .toBeLessThan(4);
+  await expect(where).toHaveText("Slide 1 of 3");
+  for (const [key, n] of [["ArrowDown", 2], ["ArrowLeft", 1], ["ArrowRight", 2], ["Home", 1], ["PageDown", 2]] as const) {
+    await page.keyboard.press(key);
+    await expect(where).toHaveText(`Slide ${n} of 3`);
+    await atTop(n);
+  }
+  await page.getByTestId("notes-previous").click();
+  await expect(where).toHaveText("Slide 1 of 3");
+  await page.getByTestId("notes-next").click();
+  await atTop(2);
+  await slideButton(page, "What is a tissue?").click();
+  await atTop(1);
+  await expect(slideButton(page, "What is a tissue?")).toHaveAttribute("aria-current", "true");
+  await page.mouse.move(700, 500);
+  await page.mouse.wheel(0, 900);
+  await expect(where).toHaveText("Slide 2 of 3");
+  await expect(page.getByTestId("notes-bar")).toHaveAttribute("data-over-page", "");
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(where).toHaveText("Slide 3 of 3");
+
+  // A double-click types; the arrow keys then move the cursor, not the slides. Esc finishes, and they move slides again.
+  await page.keyboard.press("Home");
+  await atTop(1);
+  await block(page).locator(".slide-picture").dblclick();
+  await expect(words(page)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await expect(where).toHaveText("Slide 1 of 3");
+  await page.keyboard.press("Escape");
+  await expect(words(page)).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await expect(where).toHaveText("Slide 2 of 3");
 });
 
 test("3. Present: Next fills in a blank, then the answer, then moves on", async ({ page }) => {
@@ -266,13 +340,14 @@ test("6. a student fills it in on screen: it saves, prints, and stays theirs", a
 test("7. once shown, a change waits for Save changes", async ({ page, browser }) => {
   await signIn(page, f.teacherEmail);
   await openNotes(page);
-  await words(page).click();
+  await change(page);
   await page.keyboard.press("Control+End");
   await page.keyboard.type(" Skin has epithelium.");
   await expect(page.getByTestId("unsaved-count")).toContainText("1 unsaved change");
   // To another slide and back: still there.
   await slideButton(page, "Which organ is the largest?").click();
-  await slideButton(page, "What is a tissue?").click();
+  await expect(words(page)).toHaveCount(0);
+  await change(page);
   await expect(words(page)).toContainText("epithelium");
 
   const other = await browser.newContext();
@@ -332,6 +407,7 @@ const setShown = async (page: Page, shown: boolean) => {
   await expect(page.getByTestId("notes-visible")).toContainText(shown ? "Students can see them" : "Hidden from students");
 };
 const endOfWords = async (page: Page, text: string) => {
+  if ((await words(page).count()) === 0) await change(page);
   await words(page).click();
   await page.keyboard.press("Control+End");
   await page.keyboard.type(text);
@@ -342,15 +418,17 @@ test("9. hidden, two windows on one slide: each keeps the other's change, and th
   await openNotes(page);
   await setShown(page, false);
   const other = await twoWindows(page);
+  await change(other);
   await other.getByTestId("slide-title").fill("What are tissues?");
   await endOfWords(other, " Written in the other window.");
   await saved(other);
   // This window never saw that. It changes something else, and gets the other's change with its answer.
-  await page.getByTestId("slide-teaching").fill("Ask Period 3 too.");
+  await block(page).getByTestId("slide-teaching").fill("Ask Period 3 too.");
   await saved(page);
+  await change(page);
   await expect(page.getByTestId("slide-title")).toHaveValue("What are tissues?");
   await expect(words(page)).toContainText("Written in the other window.");
-  await expect(page.getByTestId("slide-teaching")).toHaveValue("Ask Period 3 too.");
+  await expect(block(page).getByTestId("slide-teaching")).toHaveValue("Ask Period 3 too.");
 
   // The same box in both.
   await page.getByTestId("slide-title").fill("Mine");
@@ -362,10 +440,9 @@ test("9. hidden, two windows on one slide: each keeps the other's change, and th
   await expect(slideButton(other, "Theirs")).toContainText("Not saved");
   await shot(other, "clash");
   await onPhone(other, "clash");
-  // Away and back, it still asks.
+  // Away, it still asks.
   await slideButton(other, "Which organ is the largest?").click();
-  await expect(clash).toHaveCount(0);
-  await slideButton(other, "Theirs").click();
+  await expect(words(other)).toHaveCount(0);
   await clash.getByRole("button", { name: "Keep mine" }).click();
   await expect(clash).toHaveCount(0);
   await saved(other);
@@ -383,9 +460,10 @@ test("9. hidden, two windows on one slide: each keeps the other's change, and th
   await page.getByTestId("slide-title").fill("What is a tissue?");
   await saved(page);
   await openNotes(other);
+  await change(other);
   await expect(other.getByTestId("slide-title")).toHaveValue("What is a tissue?");
   await expect(words(other)).toContainText("Written in the other window.");
-  await expect(other.getByTestId("slide-teaching")).toHaveValue("Ask Period 3 too.");
+  await expect(block(other).getByTestId("slide-teaching")).toHaveValue("Ask Period 3 too.");
 });
 
 test("10. shown from another window: the next word typed waits, and students don't get it", async ({ page, browser }) => {
@@ -401,6 +479,7 @@ test("10. shown from another window: the next word typed waits, and students don
   expect(await sent()).not.toContain("osteocytes");
   await blank(page, "osteocytes");
   // The other window changes the title meanwhile: both stay.
+  await change(other);
   await other.getByTestId("slide-title").fill("What is a tissue, again?");
   await other.getByTestId("save-changes").click();
   await expect(other.getByTestId("unsaved-count")).toHaveCount(0);
@@ -417,11 +496,10 @@ test("10. shown from another window: the next word typed waits, and students don
 
 test("11. a slide removed in another window: its change says so, and can be let go", async ({ page }) => {
   const other = await twoWindows(page);
-  await slideButton(page, "Stand up and stretch").click();
+  await change(page, 3);
   await page.getByTestId("slide-title").fill("Stand up, then sit");
   await expect(page.getByTestId("unsaved-count")).toContainText("1 unsaved change");
-  await slideButton(other, "Stand up and stretch").click();
-  await made(other).getByRole("button", { name: "Remove this slide" }).click();
+  await block(other, 3).getByRole("button", { name: "Remove slide 3" }).click();
   await acceptConfirm(other);
   await expect(made(other).getByTestId("slide-list").getByRole("listitem")).toHaveCount(2);
   await page.getByTestId("save-changes").click();
@@ -461,12 +539,13 @@ test("13. alone, away from a slide and back while it saves: nobody asks about th
       await r.continue();
     });
     for (const round of [`${ms}a`, `${ms}b`]) {
-      await slideButton(page, "What is a tissue, again?").click();
+      await change(page);
       await endOfWords(page, ` First${round}`);
       await page.waitForTimeout(1_000);
       await page.keyboard.type(` more${round}`);
       await slideButton(page, "Which organ is the largest?").click();
-      await slideButton(page, "What is a tissue, again?").click();
+      await expect(words(page)).toHaveCount(0);
+      await change(page);
       await endOfWords(page, ` back${round}`);
       await slideButton(page, "Which organ is the largest?").click();
       await page.waitForTimeout(ms * 3 + 1_500);
@@ -475,6 +554,7 @@ test("13. alone, away from a slide and back while it saves: nobody asks about th
     await page.unroute("**/notes/**");
   }
   await openNotes(page);
+  await change(page);
   for (const round of ["300a", "300b", "700a", "700b"]) await expect(words(page)).toContainText(`First${round} more${round} back${round}`);
 });
 
@@ -489,11 +569,13 @@ test("14. words saved under older cleaning rules can still be changed", async ({
   }
   await signIn(page, f.teacherEmail);
   await openNotes(page);
+  await change(page);
   await expect(words(page)).toHaveText("Old rules.");
   await endOfWords(page, " New words.");
   await saved(page);
   await expect(page.getByTestId("slide-clash")).toHaveCount(0);
   await openNotes(page);
+  await change(page);
   await expect(words(page)).toHaveText("Old rules. New words.");
 });
 
@@ -510,13 +592,13 @@ test("15. a drawing: its words change and can be blanks, its picture stays; a ti
   }
   await signIn(page, f.teacherEmail);
   await openNotes(page);
-  await slideButton(page, "Nothing is lost").click();
+  await change(page, 2);
   const drawn = words(page).locator(".drawing");
   await expect(drawn.getByRole("img")).toBeVisible();
   await blank(page, "after");
-  await saved(page);
+  await saved(page, 2);
   await openNotes(page);
-  await slideButton(page, "Nothing is lost").click();
+  await change(page, 2);
   await expect(drawn.locator("p")).toHaveText(["before", "after"]);
   await expect(drawn.locator("[data-fill]")).toHaveText("after");
   await shot(page, "drawing-editor");
@@ -585,4 +667,78 @@ test("16. on paper a wide table keeps every column, and a formula's underline is
   await expect.poll(() => show.locator("table").evaluate(inside)).toBe(true);
   await shot(show, "present-wide-phone");
   await show.close();
+});
+
+test("17. paper: black and white unless color was used last, the answer key's words bold in a box, and two slides on a page", async ({ page }) => {
+  await signIn(page, f.teacherEmail);
+  await page.goto(`/print/notes/${idOf()}?part=finished`);
+  const paper = page.getByTestId("paper");
+  const word = paper.locator(".fill-word").first();
+  await expect(paper).toHaveClass(/ink-bw/);
+  await expect(word).toHaveCSS("border-top-width", "2px");
+  await expect(word).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(page.getByTestId("print-pages")).toHaveText(/^\d+ pages?$/);
+  await shot(page, "print-bw");
+  await onPhone(page, "print-bw");
+  await page.getByRole("button", { name: "Color" }).click();
+  await expect(paper).toHaveClass(/ink-color/);
+  await page.getByRole("navigation", { name: "What to print" }).getByRole("link", { name: "Slides, 2 a page" }).click();
+  await expect(page.getByTestId("printed-slide").first()).toBeVisible();
+  await expect(paper).toHaveClass(/ink-color/);
+  await page.reload();
+  await expect(paper).toHaveClass(/ink-color/);
+  // Two on every sheet but the last, all of each inside it.
+  const count = await page.getByTestId("printed-slide").count();
+  await expect(page.getByTestId("print-pages")).toHaveText(count > 2 ? `${Math.ceil(count / 2)} pages` : "1 page");
+  await shot(page, "print-slides");
+  if (test.info().project.name === "chromium") {
+    const pages = async () => (await page.pdf({ preferCSSPageSize: false, format: "Letter" })).toString("latin1").match(/\/Type\s*\/Page\b/g)!.length;
+    expect(await pages()).toBe(Math.ceil(count / 2));
+  }
+  await page.getByRole("button", { name: "Black and white" }).click();
+  await expect(paper).toHaveClass(/ink-bw/);
+  // A student picks the ink, and prints only what's theirs.
+  await signIn(page, f.student.email);
+  await page.goto(`/print/notes/${idOf()}?part=student`);
+  await expect(page.getByRole("group", { name: "Ink" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "What to print" })).toHaveCount(0);
+});
+
+test("18. the teacher's own handout in place of the one made here, and back", async ({ page, browser }) => {
+  await signIn(page, f.teacherEmail);
+  await openNotes(page);
+  await view(page, "Handout");
+  await page.getByTestId("use-own").click();
+  const change = page.getByTestId("change-part");
+  await change.getByTestId("notes-upload-student").setInputFiles({ name: "my page.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF") });
+  await expect(change).toContainText("my page.pdf", { timeout: 20_000 });
+  await change.getByTestId("change-part-save").click();
+  await expect(change).toHaveCount(0);
+  const card = page.getByTestId("notes-card-student");
+  await expect(card).toContainText("my page.pdf");
+  await expect(card).toContainText("Students can open this.");
+  await expect(made(page).getByTestId("handout")).toHaveCount(0);
+  await shot(page, "own-handout");
+  await onPhone(page, "own-handout");
+  // The answer key is still the one made here, and there's no handout of ours to print.
+  await view(page, "Answer key");
+  await expect(made(page).getByTestId("handout")).toBeVisible();
+  await page.goto(`/print/notes/${idOf()}?part=finished`);
+  await expect(page.getByRole("navigation", { name: "What to print" }).getByRole("link")).toHaveText(["Answer key", "Slides, 2 a page"]);
+
+  const theirs = await browser.newContext();
+  const student = await theirs.newPage();
+  await signIn(student, f.student.email);
+  await student.goto(`/notes/${idOf()}`);
+  await expect(student.getByTestId("unit-file-pdf")).toBeVisible();
+  await expect(student.getByTestId("handout")).toHaveCount(0);
+
+  await openNotes(page);
+  await view(page, "Handout");
+  await card.getByTestId("use-made").click();
+  await acceptConfirm(page);
+  await expect(made(page).getByTestId("handout")).toBeVisible();
+  await student.reload();
+  await expect(student.getByTestId("handout")).toBeVisible();
+  await theirs.close();
 });

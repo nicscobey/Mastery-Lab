@@ -183,12 +183,13 @@ export async function renameNotes(courseId: string, noteId: string, title: strin
   return { ok: true };
 }
 
-/** Another file for a part; null takes it out. */
-export async function saveNotesPart(courseId: string, noteId: string, part: PartName, choice: PartChoice | null): Promise<NotesResult> {
+/** Another file for a part; "made" goes back to the page made here from the slides; null takes it out. */
+export async function saveNotesPart(courseId: string, noteId: string, part: PartName, choice: PartChoice | "made" | null): Promise<NotesResult> {
   await requireTeacher();
   if (!isUuid(courseId) || !isUuid(noteId) || !isPart(part)) return { error: OUT_OF_DATE };
   let source: Record<string, unknown> | null = null;
-  if (choice !== null) {
+  if (choice === "made") source = { provider: "made" };
+  else if (choice !== null) {
     const r = await sourceOf(choice);
     if ("error" in r) return r;
     source = r.source;

@@ -81,7 +81,9 @@ This is the first part: a teacher's own files. Notes made in STEMwise are in
   the other three by their public "oEmbed" answers, which also give the title. A video students can't
   watch says how to share it on that site. YouTube, Vimeo and Loom's answers haven't been tried with real
   links, because the computer this was built on can't reach them.
-- Notes with an answers video and no answer key file still have "Give to every period", in the Answer key card.
+- Notes with an answers video and no answer key file still have "Give to every period", under Answer key.
+- Slides, Handout, Answer key and Videos are one switch in a bar that stays put, as for notes made here. Each file
+  shows as big as there's room for, in Google's own viewer or the browser's, and "!" marks one with something to fix.
 - Something new that comes with the answer key opens at once to periods that already have it. The pop-up
   says which.
 - Students see the videos beside the page, above it on a phone. One plays; the rest are listed. One that

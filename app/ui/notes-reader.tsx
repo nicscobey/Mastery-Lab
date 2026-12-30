@@ -2,6 +2,7 @@ import Link from "next/link";
 import { FileView } from "@/app/ui/file-view";
 import { GoogleFrame } from "@/app/ui/google-frame";
 import { Handout } from "@/app/ui/handout";
+import { HandoutToRead } from "@/app/ui/handout-to-read";
 import { WriteOnHandout } from "@/app/ui/write-on-handout";
 import { NotesVideos } from "@/app/ui/notes-videos";
 import { copyUrl, googleKind, PARTS, pdfUrl, readUrl, type NotesVideo, type PartName } from "@/lib/notes";
@@ -48,29 +49,37 @@ export function NotesReader({
   const reading = (
     // Its own key: otherwise the one frame goes from page to page, showing the last one meanwhile and adding stops to Back.
     <div key={page.part} className="min-w-0 space-y-4" data-testid="notes-reader" data-part={page.part}>
-      {pages.length > 1 && (
-        <nav aria-label="Pages" className="segments" data-way="same">
-          {pages.map((p) => (
-            <Link key={p.part} href={hrefOf(p.part === "finished" ? "finished" : "student")} className="segment" aria-current={p.part === page.part ? "page" : undefined}>
-              {NAME[p.part]}
-            </Link>
-          ))}
-        </nav>
-      )}
+      <div className="flex flex-wrap items-center gap-3 empty:hidden">
+        {pages.length > 1 && (
+          <nav aria-label="Pages" className="segments" data-way="same">
+            {pages.map((p) => (
+              <Link key={p.part} href={hrefOf(p.part === "finished" ? "finished" : "student")} className="segment" aria-current={p.part === page.part ? "page" : undefined}>
+                {NAME[p.part]}
+              </Link>
+            ))}
+          </nav>
+        )}
+        {page.made && !emptyHandout(page.made.parts) && (
+          <a href={printNotesPath(noteId, page.part === "finished" ? "finished" : "student")} target="_blank" rel="noopener noreferrer" className="btn btn-main" data-testid="notes-print">
+            Print{away}
+          </a>
+        )}
+      </div>
       {page.made ? (
         emptyHandout(page.made.parts) ? (
           <p className="empty-state px-5 py-6 text-sm">There’s nothing on this page yet. Your teacher is still making it.</p>
         ) : (
           <>
-            <a href={printNotesPath(noteId, page.part === "finished" ? "finished" : "student")} target="_blank" rel="noopener noreferrer" className="btn btn-main" data-testid="notes-print">
-              Print{away}
-            </a>
             {mine && page.part === "student" ? (
               <WriteOnHandout noteId={noteId} me={mine.me}>
-                <Handout title={title} parts={page.made.parts} files={page.made.files} answers={false} writing={mine.writing} />
+                <HandoutToRead big="Fill it in">
+                  <Handout title={title} parts={page.made.parts} files={page.made.files} answers={false} writing={mine.writing} typing />
+                </HandoutToRead>
               </WriteOnHandout>
             ) : (
-              <Handout title={title} parts={page.made.parts} files={page.made.files} answers={page.part === "finished"} />
+              <HandoutToRead big="Read it">
+                <Handout title={title} parts={page.made.parts} files={page.made.files} answers={page.part === "finished"} />
+              </HandoutToRead>
             )}
           </>
         )
