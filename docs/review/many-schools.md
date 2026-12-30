@@ -1,6 +1,6 @@
 # Many schools on one STEMwise (Dec 25, 2026)
 
-Branch `claude/many-schools`, with main `394838d` (the library, and releases 4 to 8) merged in. How it works: `docs/many-schools-design.md`.
+Branch `claude/many-schools`, with main `9eccdc8` (the library, and releases 4 to 9) merged in. How it works: `docs/many-schools-design.md`.
 
 **Built, not live.** Nic said yes to building it from the drawings (Dec 25). Going live needs
 another yes (Dec 25: "not yet"). This prepares for more schools: no school is added, invited or emailed by it.
@@ -108,6 +108,15 @@ Notes made here or from files, their answer keys, notes in the library, and the 
 - **Color:** handouts, slides and drawings take the school's color, as the rest of the site does.
 - **Library notes and anatomy** are STEMwise's own, the same for every school. Nothing had to change.
 
+## Checked when release 9 came in
+
+Leaving a quiz, the score so far, and bone lists:
+
+- **Waiting to get back in:** a teacher at two schools sees, on Home, only the students of the school they're
+  in now, like the rest of Home. A student waiting at the other school shows once they change to it.
+- **Letting a student back in, scores so far and bone lists** belong to a class, so they follow its school.
+- **Color:** the shadow under bars that stay put takes the school's color.
+
 ## Checks
 
 In the cloud, Dec 25, 2026:
@@ -147,6 +156,11 @@ In the cloud, Dec 25, 2026:
   cloud can run, 902 pass and none fail. Main's app on the new database: 155 pass, so the database can still go
   first. Unit tests: 1,511 pass, and the one that needs the internet can't run. GitHub's checks and the
   Mac-only tests have to run again on this version.
+- **With release 9 merged in (Dec 29):** every database test, 1,224 pass and 5 are skipped. **Every** Chrome test the
+  cloud can run, 970 pass. One more, `82-typed-and-paper-answers` 7 (points given again after a lost answer),
+  failed once and then passed 10 of 10 repeats; its cause wasn't found, and that page's code is the same on main.
+  Main's app on the new database: 221 pass, so the database can still go first. Unit tests: 1,547 pass, and the
+  one that needs the internet can't run. GitHub's checks and the Mac-only tests have to run again on this version.
 - **Not tried** on a copy of the live data.
 
 ## Hand test (about 10 minutes, after it's live)
