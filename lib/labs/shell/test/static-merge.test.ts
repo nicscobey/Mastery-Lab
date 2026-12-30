@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
-import { SHELL_ORDER, mergeStatic, materialSignature } from "@/app/ui/labs/shell/stage/static-merge";
+import { mergeStatic, materialSignature } from "@/app/ui/labs/shell/stage/static-merge";
 
 // The room's pieces are joined so each frame hands the graphics card far
 // fewer of them (app/ui/labs/shell/stage/static-merge.ts). What's drawn must
@@ -83,15 +83,6 @@ test("glass and see-through pieces keep their own mesh, material and drawing ord
   assert.equal(g?.renderOrder, 7);
   assert.equal(g?.castShadow, true);
   assert.ok(meshes.some((m) => m.material === tinted.material));
-});
-
-test("the room's shell is drawn after the things in it, whatever is nearest", () => {
-  const { root, solid } = room();
-  solid[4].renderOrder = 1; // something in the room that says it's behind the rest of its part
-  const orders = mergeStatic(root).meshes.filter((m) => (m.material as THREE.MeshPhysicalMaterial).transparent === false && !((m.material as THREE.MeshPhysicalMaterial).transmission > 0));
-  const left = orders.filter((m) => m.renderOrder < SHELL_ORDER);
-  assert.deepEqual(left.map((m) => m.renderOrder), [2]);
-  assert.equal(orders.length - left.length, 3);
 });
 
 test("a long glass shelf out of view isn't drawn, though the ball round it is in view", () => {

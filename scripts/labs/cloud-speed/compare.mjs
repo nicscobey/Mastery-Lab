@@ -1,14 +1,14 @@
 // The old way and the new way of drawing, on the same frozen moments: how long
 // each takes, and whether the picture is the same. Then what bigger ideas could save.
-// node scripts/labs/cloud-speed/compare.mjs <out folder>
+// node scripts/labs/cloud-speed/compare.mjs <out folder> [chromium|webkit]
 import { mkdirSync, writeFileSync } from "node:fs";
-import { chromium } from "@playwright/test";
+import { chromium, webkit } from "@playwright/test";
 
-const [out] = process.argv.slice(2);
+const [out, engine = "chromium"] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const software = process.platform === "linux";
 const args = software ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] : ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"];
-const browser = await chromium.launch({ channel: "chromium", args });
+const browser = engine === "webkit" ? await webkit.launch() : await chromium.launch({ channel: "chromium", args });
 const FRAMES = software ? 3 : 25;
 const all = {};
 
@@ -27,7 +27,7 @@ for (const lab of ["titration", "density"])
       await page.waitForTimeout(software ? 15_000 : 6000);
       const r = await page.evaluate(async (FRAMES) => {
         const s = window.__stage();
-        const { gl, scene, camera } = s;
+        const { gl, scene } = s;
         const c = window.__composer;
         const ctx = gl.getContext();
         const info = ctx.getExtension("WEBGL_debug_renderer_info");
@@ -67,11 +67,6 @@ for (const lab of ["titration", "density"])
         scene.traverse((o) => o.isMesh && meshes.push(o));
         const mats = (o) => [o.material].flat();
         const solid = (o) => o.matrixAutoUpdate === false && o.renderOrder >= 1 && !mats(o).some((m) => m.transparent || m.transmission > 0);
-        const oldOrder = () => {
-          const was = meshes.filter(solid).map((o) => [o, o.renderOrder]);
-          was.forEach(([o]) => (o.renderOrder = 1));
-          return () => was.forEach(([o, r]) => (o.renderOrder = r));
-        };
         const CHUNK = "#include <lights_physical_pars_fragment>";
         const oldLight = () => {
           const them = [...new Set(meshes.flatMap(mats))].filter((m) => /Standard|Physical/.test(m.type));
@@ -117,7 +112,7 @@ for (const lab of ["titration", "density"])
           };
           for (let i = 0; i < 3; i += 1) frame();
           // Old and new by turns, so a busy computer slows both.
-          const took = { old: [], now: [], order: [], light: [] };
+          const took = { old: [], now: [] };
           const shots = {};
           const turn = (label, on) => {
             const off = on.map((f) => f());
@@ -132,18 +127,13 @@ for (const lab of ["titration", "density"])
             off.reverse().forEach((f) => f());
           };
           for (let round = 0; round < 2; round += 1) {
-            turn("old", [oldOrder, oldLight]);
+            turn("old", [oldLight]);
             turn("now", []);
-            if (view === "bench") {
-              turn("order", [oldLight]);
-              turn("light", [oldOrder]);
-            }
             await new Promise((r) => setTimeout(r, 0));
           }
           seen[view] = {
             old: +median(took.old).toFixed(1),
             now: +median(took.now).toFixed(1),
-            ...(view === "bench" ? { "only the new order": +median(took.order).toFixed(1), "only the skipped light": +median(took.light).toFixed(1) } : {}),
             picture: compare(shots.old, shots.now),
           };
           const c2 = document.createElement("canvas");

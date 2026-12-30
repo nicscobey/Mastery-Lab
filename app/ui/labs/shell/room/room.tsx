@@ -381,11 +381,11 @@ function Counter({
           ))}
         </>
       )}
-      {/* Carcass and toe kick, drawn after the doors that hide most of them */}
-      <mesh position={[(x0 + x1) / 2, (ROOM.floor - TOP_T) / 2, (z0 + z1) / 2]} material={m.carcass} renderOrder={1}>
+      {/* Carcass and toe kick */}
+      <mesh position={[(x0 + x1) / 2, (ROOM.floor - TOP_T) / 2, (z0 + z1) / 2]} material={m.carcass}>
         <boxGeometry args={[x1 - x0 - 0.02, -ROOM.floor - TOP_T, z1 - z0 - 0.07]} />
       </mesh>
-      <mesh position={[(x0 + x1) / 2, ROOM.floor + 0.05, (z0 + z1) / 2]} material={m.kick} renderOrder={1}>
+      <mesh position={[(x0 + x1) / 2, ROOM.floor + 0.05, (z0 + z1) / 2]} material={m.kick}>
         <boxGeometry args={[x1 - x0 - 0.06, 0.1, z1 - z0 - 0.1]} />
       </mesh>
       <Cabinets x0={x0} x1={x1} z={z1 - 0.025} facing={1} m={m} />

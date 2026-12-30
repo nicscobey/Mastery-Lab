@@ -29,7 +29,7 @@ for (const lab of ["titration", "density"])
       const fps = await page.evaluate(() => window.__labFps);
       const r = await page.evaluate(async (FRAMES) => {
         const s = window.__stage();
-        const { gl, scene, camera } = s;
+        const { gl, scene } = s;
         const c = window.__composer;
         const ctx = gl.getContext();
         const info = ctx.getExtension("WEBGL_debug_renderer_info");
