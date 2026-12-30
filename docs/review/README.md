@@ -37,22 +37,22 @@ Each has a recommended answer in the place named.
 Branch `claude/refused-start`, on `claude/shared-browser-start-2`. Also a clearer line for a teacher or observer on a
 student's own link to a lab. No migration. Review: `docs/review/refused-start.md`.
 
-# Esc in a box, on a slow Mac (Dec 30, 2026): not live
+# Esc in a box, on a slow Mac (Dec 30, 2026): live since Dec 30, `07e1f1ff`
 
 On `claude/shared-browser-start-2`. In a locked quiz, full screen has 3 seconds to close after Esc in one of our boxes, not 1.
 No migration. Review: `docs/review/esc-three-seconds.md`.
 
-# Another attempt shows on Home (Dec 30, 2026): not live
+# Another attempt shows on Home (Dec 30, 2026): live since Dec 30, `07e1f1ff`
 
 On `claude/shared-browser-start-2`. An attempt a teacher gave one student is on their Home until it's taken. No migration.
 **For Nic to confirm:** unused attempts that everyone may take don't show there. Review: `docs/review/another-attempt-home.md`.
 
-# A page checks who is signed in before it saves or starts (Dec 30, 2026): not live
+# A page checks who is signed in before it saves or starts (Dec 30, 2026): live since Dec 30, `07e1f1ff`
 
 On `claude/shared-browser-start-2`. For a student's handouts, videos, hand-ins, quizzes, lessons, practice and labs.
 No migration. Review: `docs/review/shared-browser.md` and `docs/review/shared-browser-start.md`.
 
-# A box ticked just as the page's code arrives counts (Dec 30, 2026): not live
+# A box ticked just as the page's code arrives counts (Dec 30, 2026): live since Dec 30, `07e1f1ff`
 
 On `claude/shared-browser-start-2`. A tick or words given in the moment the page's code reaches the box stayed on the
 screen, or went back, and weren't saved; now they are, once. So are words typed on a handout that early.

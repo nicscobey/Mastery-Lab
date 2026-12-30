@@ -1,6 +1,6 @@
 # A page checks who is signed in before it starts (`claude/shared-browser-start-2`)
 
-No database change. Not live. Goes with `shared-browser.md`, which has how the check works.
+No database change. Live since Dec 30, 2026 (`07e1f1ff`). Goes with `shared-browser.md`, which has how the check works.
 
 A page checks who is signed in before it starts a quiz, a lesson, practice or a lab. A student's links to a lesson or
 lab carry whose page they were on (`&for=`, the student's account id, which opens nothing by itself).

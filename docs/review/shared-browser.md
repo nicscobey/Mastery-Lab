@@ -1,6 +1,6 @@
 # A page checks who is signed in before it saves (`claude/shared-browser-start-2`)
 
-No database change. Not live.
+No database change. Live since Dec 30, 2026 (`07e1f1ff`).
 
 A page checks who is signed in before it saves or starts. The page says whose it is (`me`), and the server compares
 that with who is signed in (`lib/whose-page.ts`). `me` is only compared, never used to save. When the check refuses,

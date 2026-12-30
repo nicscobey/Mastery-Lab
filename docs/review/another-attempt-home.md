@@ -1,6 +1,6 @@
 # Another attempt shows on Home (part of `claude/shared-browser-start-2`)
 
-No database update. Not live.
+No database update. Live since Dec 30, 2026 (`07e1f1ff`).
 
 A student whose teacher gave them another attempt at a quiz or test saw nothing about it on Home: it had been handed
 in, so Home left it out. Now it's there until they've taken it or it closes:

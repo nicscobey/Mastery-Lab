@@ -1,6 +1,6 @@
 # A box ticked just as the page's code arrives counts (part of `claude/shared-browser-start-2`)
 
-On main c038dda5. No database change. Not live.
+On main c038dda5. No database change. Live since Dec 30, 2026 (`07e1f1ff`).
 
 On a slow page a box can be ticked, typed in or chosen from before the page's
 code is there. `app/ui/early-typing.tsx` remembers that, and gives it again
