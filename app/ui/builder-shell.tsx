@@ -8,6 +8,7 @@ import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { settingSpec, useHold, useOpenWork } from "@/app/ui/open-work";
 import { OneTimeTip } from "@/app/ui/one-time-tip";
+import { useOverPage } from "@/app/ui/over-page";
 import { SavedCheck, SaveStatusPill, SaveStatusProvider, useAutosave, WaitingTooLong, type SaveResult } from "@/app/ui/save-status";
 import { StepFace } from "@/app/ui/step-tabs";
 import { ToastProvider } from "@/app/ui/toast";
@@ -131,7 +132,8 @@ export function BuilderShell({
   const top = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const under = useRef<HTMLDivElement>(null);
-  useClosedOff(strip, under);
+  // Once the page is under them, the tabs are closed off.
+  useOverPage(strip, { under });
 
   const go = (next: string, focus = false) => {
     setTab(next);
@@ -302,27 +304,6 @@ export function BuilderShell({
       </SaveStatusProvider>
     </ToastProvider>
   );
-}
-
-/**
- * Marks the tabs while the page is under them, for their look then (app/look.css). `under` is where the page starts:
- * it's right below the tabs until they stay behind. Straight on the element, so scrolling draws nothing again.
- */
-function useClosedOff(tabs: React.RefObject<HTMLElement | null>, under: React.RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const look = () => {
-      if (!tabs.current || !under.current) return;
-      const over = tabs.current.getBoundingClientRect().bottom - under.current.getBoundingClientRect().top > 1;
-      tabs.current.toggleAttribute("data-over-page", over);
-    };
-    look();
-    window.addEventListener("scroll", look, { passive: true });
-    window.addEventListener("resize", look);
-    return () => {
-      window.removeEventListener("scroll", look);
-      window.removeEventListener("resize", look);
-    };
-  }, [tabs, under]);
 }
 
 /** The name, typed in place; saves after a pause (never empty). */

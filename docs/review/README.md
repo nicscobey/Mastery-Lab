@@ -34,9 +34,19 @@ Each has a recommended answer in the place named.
 
 # Tests on Home only on their days (Dec 29, 2026): not live
 
-Branch `claude/tests-on-their-days`, on `claude/release-9`. "Happening now" shows a quiz or test only on its days or
+Branch `claude/tests-on-their-days`, on `claude/scroll-shadow` (release 9). "Happening now" shows a quiz or test only on its days or
 while a student is on it; a line under Today leads to the ones still open. Review and hand test:
 `docs/review/tests-on-their-days.md`. Migration `20271214235600_mastery_lab_tests_on_their_days.sql`, database first.
+
+# Does Find lose what you type? (Dec 29, 2026): tests only
+
+Branch `claude/find-keeps-words`, on `claude/scroll-shadow`. No: one test was steadied and one added; the app is
+the same. `docs/review/find-keeps-words.md`.
+
+# One shadow for bars that stay put, and a soft line in switches (Dec 29, 2026): not live
+
+Branch `claude/scroll-shadow`, on release 9. The editors' scroll shadow, now under every bar that stays
+at the top. No migration. Review and hand test: `docs/review/scroll-shadow.md`.
 
 # The score so far, while a test is being graded (Dec 29, 2026): not live
 

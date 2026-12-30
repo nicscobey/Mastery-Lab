@@ -66,6 +66,7 @@ import { useWho } from "@/app/ui/use-who";
 import { SIGNED_OUT } from "@/lib/db-errors";
 import { GIVE_UP_MS, LONGEST_MS, NO_ANSWER, sendAnswer, sendBeat, sendKept, sendPatiently, sendSubmit, worthRetrying, type SittingSave } from "@/lib/test-sitting-send";
 import { EMPTY_ANSWER, readAnswer } from "@/app/ui/number-answer-input";
+import { OverPage } from "@/app/ui/over-page";
 import { checkNumber, hintFor, readNumber, showNumber, shownAnswerText, type NumberSpec } from "@/lib/number-answer";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
 import { answersLine, partPoints, rightLetters, SELECT_ALL, tickCounts } from "@/lib/choices-answer";
@@ -1855,6 +1856,7 @@ function Sitting({
                   {busy ? "Submitting…" : "Submit"}
                 </button>
               </div>
+              <OverPage within />
             </header>
 
             {warning && phase === "paper" && !paused && (

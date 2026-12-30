@@ -65,3 +65,32 @@ test("words, menus and ticks from before the page was ready count, and stay", as
   await page.waitForTimeout(1500);
   await expect(tick).toBeChecked({ checked: !before });
 });
+
+test("Find: words typed while its own list is on the way, and as it arrives, all stay", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(c.teacherEmail);
+  await page.getByLabel("Password").fill(seed.password);
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).not.toHaveURL(/\/login/);
+
+  // A slow connection: what Find shows first comes when `arrive` is called.
+  let arrive = () => {};
+  const held = new Promise<void>((go) => (arrive = go));
+  await page.route(/\/api\/find\?(?!.*q=)/, async (route) => {
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  await page.goto(`/classes/${c.courseId}/materials`);
+  const find = page.getByTestId("find").getByRole("combobox").filter({ visible: true });
+  const panel = page.getByTestId("find-panel").filter({ visible: true });
+  await find.click();
+  await expect(panel).toContainText("Looking…");
+  // As a person does: letter by letter, and the list lands somewhere among them.
+  await find.pressSequentially("mola");
+  arrive();
+  await find.pressSequentially("rity practice", { delay: 30 });
+  await expect(panel).toContainText("Molarity practice");
+  await expect(find).toHaveValue("molarity practice");
+  await expect(find).toBeFocused();
+});
