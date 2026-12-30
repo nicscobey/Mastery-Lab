@@ -190,7 +190,7 @@ export const labPageHref = (id: string, assignment?: string | null) =>
 export function labRunHref(
   id: string,
   mode: LabMode,
-  options: { startNew?: boolean; preview?: boolean; assignment?: string | null; /** A Preview from this class, with its settings. */ courseId?: string } = {},
+  options: { startNew?: boolean; preview?: boolean; assignment?: string | null; /** Whose page the link is on, for the check of who is signed in. */ me?: string; /** A Preview from this class, with its settings. */ courseId?: string } = {},
 ): string {
   const q = new URLSearchParams({ mode: mode === "guided" ? "guided" : "free" });
   if (options.startNew) q.set("new", "1");
@@ -198,6 +198,7 @@ export function labRunHref(
   if (options.preview && options.courseId) q.set("class", options.courseId);
   // An assigned lab is always guided (phase 7, decision 2).
   if (options.assignment && mode === "guided") q.set("assignment", options.assignment);
+  if (options.me) q.set("for", options.me);
   return `/labs/${id}/lab?${q}`;
 }
 

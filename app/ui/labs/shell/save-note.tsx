@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { SomeoneElse } from "@/app/ui/someone-else";
 import type { Who } from "@/app/ui/use-who";
 import { LabDialog } from "./lab-dialog";
 import type { SyncStatus } from "./attempt-sync";
@@ -78,8 +79,27 @@ export function SaveNote({ note, status, onSignIn, phone }: { note: SaveNoteKind
   );
 }
 
-/** Signed out in the middle of a lab: signing in again on the same page, so nothing on the bench is lost. */
-export function LabSignIn({ signIn }: { signIn: { asking: boolean; who: Who | null; close: () => void; done: () => void } }) {
+/** Signed out in the middle of a lab: signing in again on the same page, so nothing on the bench is lost. Or the check of who is signed in refused the start. */
+export function LabSignIn({ signIn }: { signIn: { asking: boolean; notMine: { again: () => void } | null; who: Who | null; close: () => void; done: () => void } }) {
+  if (signIn.notMine) {
+    const { again } = signIn.notMine;
+    const here = new URL(window.location.href);
+    const assignment = here.searchParams.get("assignment");
+    return (
+      // Over "Loading your lab", which has nothing to load.
+      <div className="absolute inset-0 z-[60] flex items-center justify-center bg-slate-900/80 p-4" onKeyDown={(e) => e.stopPropagation()}>
+        <div className="w-full max-w-lg">
+          <SomeoneElse
+            so="this lab didn’t start"
+            then="press Try again"
+            mine="lab"
+            own={here.pathname.replace(/\/lab$/, "") + (assignment ? `?assignment=${assignment}` : "")}
+            onTryAgain={again}
+          />
+        </div>
+      </div>
+    );
+  }
   if (!signIn.asking) return null;
   return (
     // The lab's own keys (1 to 6, Enter for Salty) stay out of the box.

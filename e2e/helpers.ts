@@ -103,3 +103,26 @@ export async function writeNew(page: Page, kind = "choice") {
   await page.getByTestId("add-question").click();
   await page.getByTestId(`answer-type-${kind}`).click();
 }
+
+/**
+ * Opens the page with its code there, but not started until `ready` is called.
+ * Holding the files back instead shows nothing in Safari's engine: it doesn't
+ * draw a page with little text on it while any of its code is on its way.
+ */
+export async function slowly(page: Page, path: string) {
+  await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+    const response = await route.fetch();
+    const code = (await response.text()).replaceAll("document.currentScript", "script");
+    await route.fulfill({ response, body: `(self.lateCode ??= []).push([document.currentScript, function (script) {${code}\n}]);` });
+  });
+  await page.goto(path, { waitUntil: "commit" });
+  return () =>
+    page.evaluate(() => {
+      type Late = [HTMLScriptElement | null, (script: HTMLScriptElement | null) => void];
+      const run = ([script, code]: Late) => code.call(self, script);
+      const all = self as unknown as { lateCode: { push: (late: Late) => void } };
+      const waiting = (all.lateCode ?? []) as unknown as Late[];
+      all.lateCode = { push: run };
+      waiting.forEach(run);
+    });
+}

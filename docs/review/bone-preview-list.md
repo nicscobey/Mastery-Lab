@@ -1,6 +1,6 @@
 # Preview on a bone lab's page uses the class's list (Dec 29, 2026)
 
-Branch `claude/bone-preview-list`, from `main` (9eccdc85). Not live.
+Branch `claude/bone-preview-list`, from `main` (9eccdc85). Live since Dec 30, 2026 (releases 10 and 11, `c038dda5`).
 
 On a bone lab's page in a class, Preview ignored the class's bone list and showed
 Standard. The link left out which class it was for. Now it says it, as the

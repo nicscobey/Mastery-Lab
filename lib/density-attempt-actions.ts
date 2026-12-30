@@ -30,8 +30,8 @@ export type DensityAttemptResult = AttemptResult<SavedDensityAttempt, Score>;
 export type DensityHandIn = HandIn<LabEvent, Row, AnswerValue>;
 
 /** Resumes the student's density attempt in this mode, or starts one (`startNew` abandons the one in progress). */
-export async function startDensityAttempt(mode: "guided" | "free_play", startNew = false, assignmentId: string | null = null): Promise<DensityAttemptResult> {
-  return startAttempt(DENSITY, mode, startNew, assignmentId);
+export async function startDensityAttempt(mode: "guided" | "free_play", startNew = false, assignmentId: string | null = null, me: string | null = null): Promise<DensityAttemptResult> {
+  return startAttempt(DENSITY, mode, startNew, assignmentId, me);
 }
 
 /** Hands the attempt in (a final save in the same call), then, guided, scores it here and stores the signed score. */

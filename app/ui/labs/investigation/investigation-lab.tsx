@@ -209,7 +209,7 @@ export default function InvestigationLab({ access }: { access: LabAccess }) {
     open(saved.jar, replay(saved.events, saved.jar), saved.events, saved.drafts, saved.answers);
     saver.connect(saved, () => syncNow.current!);
   };
-  const begin = (fresh: boolean) => saver.begin(() => startInvestigation(fresh, assignmentId), applySaved, startLocal);
+  const begin = (fresh: boolean) => saver.begin(() => startInvestigation(fresh, assignmentId, access.me), applySaved, startLocal);
   const enterLab = async () => {
     // Full screen first: the browser allows it only straight after the click.
     await screen.enter();

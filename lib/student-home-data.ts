@@ -5,7 +5,7 @@ import { assignmentAction, handInLine, videoLine, workLine } from "@/app/ui/stud
 import { myLabAction } from "@/lib/lab-grades";
 import { studentHandInPath, studentTestPath } from "@/lib/paths";
 import type { ScorePart } from "@/lib/score-so-far";
-import type { HomeHomework, HomeTest } from "@/lib/student-home";
+import { takeAgain, type HomeHomework, type HomeTest } from "@/lib/student-home";
 import { getMyTests, type StudentAssignment, type StudentCourse } from "@/lib/student-pages-data";
 import { rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
@@ -105,12 +105,14 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
       }),
   );
 
-  const [hidden, feed, myTests] = await Promise.all([
+  const [hidden, feed, myTests, own] = await Promise.all([
     supabase.from("student_hidden_items").select("item_kind, item_id, hidden_at"),
     supabase.rpc("my_calendar_feed"),
     courses.length ? getMyTests(courses.map((c) => c.id)) : [],
+    // What a teacher set for this student alone: another attempt, or their own opening time.
+    supabase.from("assessment_student_settings").select("assignment_id, attempts_allowed, opens_at").eq("student_id", studentId),
   ]);
-  if (hidden.error || feed.error) throw new Error("Could not load your Home.");
+  if (hidden.error || feed.error || own.error) throw new Error("Could not load your Home.");
 
   // Dismissed while past due; with a new due time since, it's back.
   const hiddenAt = new Map((hidden.data ?? []).map((h) => [`${h.item_kind}:${h.item_id}`, h.hidden_at as string]));
@@ -121,10 +123,22 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
 
   // Every quiz and test (the calendar shows past ones too); "Study N skills"
   // is only for the ones still to take (the List's card).
-  const rows = myTests.filter((r) => byCourse.has(r.course_id as string));
+  const ownOf = new Map((own.data ?? []).map((s) => [s.assignment_id as string, { attemptsAllowed: Number(s.attempts_allowed), opensAt: (s.opens_at as string | null) ?? null }]));
+  const now = Date.now();
+  const rows = myTests
+    .filter((r) => byCourse.has(r.course_id as string))
+    .map((r) => {
+      const mine = ownOf.get(r.assessment_assignment_id as string) ?? null;
+      const opensAt = mine?.opensAt ?? (r.opens_at as string);
+      const again =
+        r.status === "submitted"
+          ? takeAgain({ excused: r.excused === true, attemptsUsed: Number(r.attempts_used ?? 0), own: mine, opensAt, closesAt: (r.my_close_at as string | null) ?? null, nextAttemptAt: (r.next_attempt_at as string | null) ?? null }, now)
+          : null;
+      return { ...r, opens_at: again?.opensAt ?? opensAt, status: again?.status ?? (r.status as HomeTest["status"]), attempt: again?.attempt ?? null };
+    });
   const toTake = new Set(["upcoming", "open", "in_progress"]);
   const testIds = rows
-    .filter((r) => toTake.has(r.status as string) && r.excused !== true)
+    .filter((r) => toTake.has(r.status) && r.excused !== true)
     .sort((a, b) => String(a.opens_at).localeCompare(String(b.opens_at)))
     .slice(0, 100)
     .map((r) => r.assessment_assignment_id as string);
@@ -167,14 +181,16 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
         className: course.name,
         color: course.color,
         period: course.periodLabel,
-        status: r.status as HomeTest["status"],
+        status: r.status,
+        attempt: r.attempt,
         excused: r.excused === true,
-        opensAt: r.opens_at as string,
+        opensAt: r.opens_at,
         closesAt: (r.my_close_at as string | null) ?? null,
         minutes,
         skillsTotal: ids.length,
         skillsProficient: ids.filter((o) => proficient.has(`${course.id}:${o}`)).length,
-        href: studentTestPath(id),
+        // Another attempt starts from its own start page, not the result of the last one.
+        href: r.attempt !== null && r.status === "open" ? `${studentTestPath(id)}?attempt=next` : studentTestPath(id),
         studyHref: studySkillsPath(course.id, id),
         resources: course.assignments.find((a) => a.kind === "test" && a.id === id)?.resources ?? [],
       };

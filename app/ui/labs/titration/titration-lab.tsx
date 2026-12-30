@@ -358,7 +358,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   };
   /** The student's attempt in this mode from the server: resumed, or a new one (`startNew` abandons the old one). */
   const begin = (chosen: Mode, startNew: boolean) =>
-    saver.begin(() => startLabAttempt(chosen, startNew, chosen === "guided" ? assignmentId : null), applySaved, () => startLocal(chosen));
+    saver.begin(() => startLabAttempt(chosen, startNew, chosen === "guided" ? assignmentId : null, access.me), applySaved, () => startLocal(chosen));
   const enterLab = async (chosen: Mode) => {
     const fresh = chosen !== mode || attempt.events.length === 0 || attempt.header.endedAt !== null;
     // Full screen first: the browser allows it only straight after the click.

@@ -457,7 +457,7 @@ export default function DissectionLab({ labId, title, access, list: ofClass }: {
     setResumed(begun);
     saver.connect(saved, () => syncNow.current!);
   };
-  const begin = (chosen: LabMode, fresh: boolean) => saver.begin(() => startDissection(labId, fresh, assignmentId), applySaved, () => startLocal(chosen));
+  const begin = (chosen: LabMode, fresh: boolean) => saver.begin(() => startDissection(labId, fresh, assignmentId, access.me), applySaved, () => startLocal(chosen));
   const enterLab = async (chosen: LabMode) => {
     const fresh = chosen !== mode || events.length === 0 || ended !== null;
     // Full screen first: the browser allows it only straight after the click.

@@ -30,9 +30,9 @@ export type DissectionResult = AttemptResult<SavedDissection, Score>;
 export type DissectionHandIn = HandIn<LabEvent, LayerRow, string>;
 
 /** Resumes the student's attempt at this region, or starts one (`startNew` abandons the one in progress). */
-export async function startDissection(labId: string, startNew: boolean, assignmentId: string | null): Promise<DissectionResult> {
+export async function startDissection(labId: string, startNew: boolean, assignmentId: string | null, me: string | null): Promise<DissectionResult> {
   const l = lab(labId);
-  return l ? startAttempt(l, "guided", startNew, assignmentId) : { error: "unavailable" };
+  return l ? startAttempt(l, "guided", startNew, assignmentId, me) : { error: "unavailable" };
 }
 
 /** Hands the attempt in (a final save in the same call), then scores it here and stores the signed score. */

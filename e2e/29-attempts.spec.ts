@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { acceptConfirm, cancelConfirm } from "./helpers";
+import { acceptConfirm, cancelConfirm, closeTour } from "./helpers";
+import { localSupabase } from "./local-supabase.mjs";
 import { authFile, seed } from "./seed-data";
 
 // Class-wide attempts (docs/one-page-builder-design.md §7, step 7 of §16):
@@ -16,6 +17,21 @@ test.describe.configure({ mode: "serial" });
 type Made = { unit: string; test: string; assignments: string[] };
 const make = (title: string, options: object): Made =>
   JSON.parse(execFileSync("node", [path.join(__dirname, "assessment-fixture.mjs"), chem.id, title, "2", JSON.stringify(options)], { encoding: "utf8" }));
+
+/** Straight in the database, as someone in the seed: what another page did meanwhile. */
+async function asPerson(who: "teacher" | "student", sql: string, values: unknown[]): Promise<Record<string, unknown>[]> {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open(`e2e-attempts-${Math.random().toString(36).slice(2, 7)}`);
+  try {
+    const id = who === "student" ? seed.studentId : (await s.owner("select teacher_id as id from public.courses where id = $1", [chem.id]))[0].id;
+    return await s.as(id, sql, values);
+  } finally {
+    await s.close();
+  }
+}
+const asTeacher = (sql: string, values: unknown[]) => asPerson("teacher", sql, values);
+const asStudent = (sql: string, values: unknown[]) => asPerson("student", sql, values);
 
 test.describe("teacher", () => {
   test.use({ storageState: authFile("teacher") });
@@ -111,5 +127,47 @@ test.describe("student", () => {
     await expect(main.getByTestId("test-practice-note")).toContainText("Practice retake. It won’t change your grade.");
     await expect(main.getByTestId("student-access-code")).toBeHidden();
     await expect(main.getByTestId("start-test")).toBeVisible();
+  });
+
+  test("another attempt the teacher gave them is on Home until it's taken; one everyone may take isn't", async ({ page }) => {
+    const periods = [{ classId: p2.id, opensMinutes: -120, dueMinutes: 24 * 60, release: "on_submit" }];
+    const work = [{ period: 0, studentId: seed.studentId, submit: true }];
+    const given = make("Given again quiz", { periods, work }).assignments[0];
+    const everyone = make("Everyone twice quiz", { attempts: { allowed: 2 }, periods, work }).assignments[0];
+    const row = (id: string) => page.locator(`[data-testid="home-test"][data-test-id="${id}"]`);
+    // Handed in: neither is work to do.
+    await page.goto("/");
+    await closeTour(page);
+    await expect(page.getByTestId("homework")).toBeVisible();
+    await expect(row(given)).toHaveCount(0);
+    await expect(row(everyone)).toHaveCount(0);
+
+    // Given for later: on the day it opens. The day after tomorrow is always "Coming up" or the next school day.
+    const at = (days: number) => new Date(Date.now() + days * 24 * 3600_000).toISOString();
+    const give = (opens: string | null, closes: string | null) => asTeacher("select public.allow_another_attempt($1, $2, $3::timestamptz, $4::timestamptz)", [given, seed.studentId, opens, closes]);
+    await give(at(3), at(4));
+    await page.goto("/my-work");
+    await expect(row(given)).toContainText("attempt 2 · opens");
+    await expect(row(given).getByRole("link", { name: /^Start/ })).toHaveCount(0);
+
+    // Open now.
+    await give(at(-1), at(1));
+    await page.goto("/");
+    const open = page.getByTestId("home-tests").locator(`[data-test-id="${given}"]`);
+    await expect(open).toContainText("attempt 2");
+    await expect(row(everyone)).toHaveCount(0);
+    await open.getByRole("link", { name: "Start: Given again quiz" }).click();
+    const main = page.getByRole("main");
+    await expect(main.getByTestId("test-attempt-note")).toContainText("Attempt 2");
+    await expect(main.getByTestId("start-test")).toBeVisible();
+
+    // Started: Resume. Handed in: gone.
+    const [{ r }] = await asStudent("select public.start_assessment_attempt($1, null) as r", [given]);
+    await page.goto("/");
+    await expect(open.getByRole("link", { name: "Resume: Given again quiz" })).toBeVisible();
+    await asStudent("select public.submit_assessment_attempt($1)", [(r as { attempt_id: string }).attempt_id]);
+    await page.goto("/");
+    await expect(page.getByTestId("homework")).toBeVisible();
+    await expect(row(given)).toHaveCount(0);
   });
 });

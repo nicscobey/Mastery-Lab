@@ -27,11 +27,13 @@ import {
   arrangeHandInPages,
   discardHandInFiles,
   handInWork,
+  type HandedIn,
   removeHandInPage,
   retryHandInStitch,
   startHandInAgain,
 } from "@/lib/hand-in-student-actions";
 import { firstNameOf } from "@/lib/class-overview";
+import { SomeoneElse } from "@/app/ui/someone-else";
 import { nameList } from "@/lib/who";
 import type { HandedInVersion, HandInGroup, MyHandIn } from "@/lib/student-hand-ins";
 import { upload } from "@/lib/hand-in/upload";
@@ -138,7 +140,7 @@ export function StudentHandIn({ handIn, studentId, version = null, now, back, la
       {handIn.group && !handIn.excused && <GroupPanel group={handIn.group} />}
 
       {showReceipt ? (
-        <Receipt handIn={handIn} version={latest} closed={closed || handIn.excused} earlier={handIn.versions.slice(1)} />
+        <Receipt handIn={handIn} studentId={studentId} version={latest} closed={closed || handIn.excused} earlier={handIn.versions.slice(1)} />
       ) : handIn.excused ? null : lateClosed ? (
         <LateClosedNote what="hand this in" ended={ended} />
       ) : closed ? (
@@ -146,7 +148,7 @@ export function StudentHandIn({ handIn, studentId, version = null, now, back, la
           Hand-ins for this closed <LocalTime value={handIn.closeAt!} />. Talk to your teacher if you still need to hand it in.
         </p>
       ) : (
-        <Draft key={handIn.draft.map((p) => p.id).join()} handIn={handIn} studentId={studentId} handedInBefore={latest !== null} />
+        <Draft key={[studentId, ...handIn.draft.map((p) => p.id)].join()} handIn={handIn} studentId={studentId} handedInBefore={latest !== null} />
       )}
 
       {handIn.versions.length > (showReceipt ? 1 : 0) && <EarlierVersions handIn={handIn} versions={showReceipt ? handIn.versions.slice(1) : handIn.versions} />}
@@ -197,6 +199,8 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
   const [saveError, setSaveError] = useState<string | null>(null);
   const [handingIn, startHandIn] = useTransition();
   const [handInError, setHandInError] = useState<string | null>(null);
+  /** Hand in was refused by the check of who is signed in. */
+  const [notMine, setNotMine] = useState(false);
   const [dragging, setDragging] = useState(false);
   // Moves, turns and removals still on their way to the database.
   const [saving, setSaving] = useState(0);
@@ -236,13 +240,13 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
   const addFromPhoneRef = useRef<(page: PhonePage) => void>(() => {});
   useEffect(() => {
     let live = true;
-    void claimPhonePages(handIn.assignmentId).then((pages) => {
+    void claimPhonePages(handIn.assignmentId, studentId).then((pages) => {
       if (live) pages.forEach((p) => addFromPhoneRef.current(p));
     });
     return () => {
       live = false;
     };
-  }, [handIn.assignmentId]);
+  }, [handIn.assignmentId, studentId]);
 
   /** One page: its files go up, then it joins the draft. In order, one at a time. */
   const send = (
@@ -487,7 +491,9 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
   const handIn_ = () => {
     setHandInError(null);
     startHandIn(async () => {
-      const r = await handInWork(handIn.assignmentId).catch(() => ({ error: LOST }));
+      const r = await handInWork(handIn.assignmentId, studentId).catch((): HandedIn => ({ error: LOST }));
+      setNotMine(r.someoneElse === true);
+      if (r.someoneElse) return;
       if (r.error) {
         setHandInError(r.error);
         // It may have got through before the connection dropped: then the page shows the receipt.
@@ -633,7 +639,7 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
           onClose={() => setTool(null)}
         />
       )}
-      {tool === "phone" && takes("photo") && <PhonePanel assignmentId={handIn.assignmentId} onPage={addFromPhone} onClose={() => setTool(null)} />}
+      {tool === "phone" && takes("photo") && <PhonePanel assignmentId={handIn.assignmentId} me={studentId} onPage={addFromPhone} onClose={() => setTool(null)} />}
 
       {note && (
         <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -682,6 +688,7 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
         )}
         {!why && count > 0 && <p className="text-sm text-slate-600">Nothing is handed in until you press it.</p>}
       </div>
+      {notMine && <SomeoneElse so="this wasn’t handed in" then="hand it in again" mine="page" />}
       {handInError && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           {handInError}
@@ -781,7 +788,7 @@ function PageCard({
 // ---------------------------------------------------------------------------
 // The receipt
 
-function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; version: HandedInVersion; closed: boolean; earlier: HandedInVersion[] }) {
+function Receipt({ handIn, studentId, version, closed, earlier }: { handIn: MyHandIn; studentId: string; version: HandedInVersion; closed: boolean; earlier: HandedInVersion[] }) {
   // Until this version is graded, the newest earlier score still counts.
   const own = handIn.selfScoring?.versionId === version.id ? handIn.selfScoring : null;
   const counting = version.feedback ? null : (earlier.find((v) => v.feedback && v.feedback.total !== null) ?? null);
@@ -790,6 +797,8 @@ function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; versi
   const router = useRouter();
   const [again, startAgain] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // Refused by the check of who is signed in.
+  const [notMine, setNotMine] = useState(false);
   const asked = useRef(false);
   // The PDF wasn't made when it was handed in: try again once from here.
   useEffect(() => {
@@ -843,8 +852,9 @@ function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; versi
             onClick={() =>
               startAgain(async () => {
                 setError(null);
-                const r = await startHandInAgain(handIn.assignmentId).catch(() => ({ error: LOST }));
-                if (r.error) setError(r.error);
+                const r = await startHandInAgain(handIn.assignmentId, studentId).catch((): HandedIn => ({ error: LOST }));
+                setNotMine(r.someoneElse === true);
+                if (r.error && !r.someoneElse) setError(r.error);
               })
             }
             data-testid="hand-in-again"
@@ -864,6 +874,11 @@ function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; versi
             <p role="alert" className="w-full text-sm text-red-700">
               {error}
             </p>
+          )}
+          {notMine && (
+            <div className="w-full">
+              <SomeoneElse so="nothing was started" then={`press ${sent ? "Hand in a newer version" : "Hand in again"}`} mine="page" />
+            </div>
           )}
         </div>
       )}

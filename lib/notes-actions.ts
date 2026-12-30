@@ -138,9 +138,15 @@ export async function orderSlides(courseId: string, noteId: string, ids: string[
   return { ok: true };
 }
 
-/** What a student typed on the handout: theirs alone. `swapped`: it's kept, but the teacher has put another page in its place since. */
-export async function saveMyWriting(noteId: string, slides: Writing): Promise<NotesResult & { swapped?: boolean }> {
-  await requireUser();
+/**
+ * What a student typed on the handout. `me`: whose page it was typed on, for
+ * the check of who is signed in. It's only compared, never used to save.
+ * `swapped`: it's kept, but the teacher has put another page in its place since.
+ */
+export async function saveMyWriting(noteId: string, slides: Writing, me: string): Promise<NotesResult & { swapped?: boolean; someoneElse?: boolean }> {
+  const user = await requireUser();
+  if (typeof me !== "string") return { error: OUT_OF_DATE, retry: false };
+  if (me !== user.id) return { error: "someone else is signed in now.", retry: false, someoneElse: true };
   const list = slides && typeof slides === "object" ? Object.entries(slides) : [];
   if (!isUuid(noteId) || list.length === 0 || list.length > SLIDES_MAX || !list.every(([id, w]) => isUuid(id) && Array.isArray(w?.fills) && w.fills.length <= 200 && w.fills.every((f) => typeof f === "string") && typeof w.written === "string")) {
     return { error: OUT_OF_DATE, retry: false };

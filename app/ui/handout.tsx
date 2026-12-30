@@ -46,7 +46,10 @@ export function Handout({ title, parts, files, answers, print = false, writing, 
                       </div>
                     )
                   ) : writing && typing ? (
-                    <textarea data-written rows={3} maxLength={5000} defaultValue={writing[p.id]?.written} aria-label={`Your answer: ${p.title || "question"}`} className="box-input mt-1 block w-full p-2 text-sm" />
+                    // Nothing is filled in by the browser. Safari heeds that only from a form around the box.
+                    <form autoComplete="off">
+                      <textarea data-written autoComplete="off" rows={3} maxLength={5000} defaultValue={writing[p.id]?.written} aria-label={`Your answer: ${p.title || "question"}`} className="box-input mt-1 block w-full p-2 text-sm" />
+                    </form>
                   ) : writing?.[p.id]?.written.trim() ? (
                     <p className="text-sm whitespace-pre-line">{writing[p.id].written}</p>
                   ) : (

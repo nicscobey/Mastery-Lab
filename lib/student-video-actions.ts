@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { createClient } from "@/lib/supabase/server";
+import { isSomeoneElses, SOMEONE_ELSE } from "@/lib/whose-page";
 import { withVideoPictures } from "@/lib/student-video-pictures";
 import { toStudentQuestion, type StudentQuestion, type VideoAnswerInput } from "@/lib/video-questions";
 
@@ -10,8 +11,9 @@ import { toStudentQuestion, type StudentQuestion, type VideoAnswerInput } from "
 // through app/api/video-progress so it can be sent as a page closes).
 
 /** Google Drive videos can't be followed: "I've watched it". */
-export async function markVideoWatched(periodVideoId: string): Promise<{ error?: string } | undefined> {
+export async function markVideoWatched(periodVideoId: string, me: string): Promise<{ error?: string; someoneElse?: boolean } | undefined> {
   if (!isUuid(periodVideoId)) return { error: "This page is out of date. Reload it and try again." };
+  if (await isSomeoneElses(me)) return { error: SOMEONE_ELSE, someoneElse: true };
   const supabase = await createClient();
   const { error } = await supabase.rpc("mark_video_watched", { p_assignment_id: periodVideoId });
   if (error) {
@@ -57,10 +59,13 @@ export async function answerVideoQuestion(
   periodVideoId: string,
   questionId: string,
   answer: VideoAnswerInput,
+  me: string,
 ): Promise<AnswerResult> {
   if (!isUuid(periodVideoId) || !isUuid(questionId) || !answer || typeof answer !== "object") {
     return { ok: false, error: "This page is out of date. Reload it and try again.", retry: false };
   }
+  // Checks who is signed in before it saves the answer.
+  if (await isSomeoneElses(me)) return { ok: false, error: SOMEONE_ELSE, retry: false };
   const supabase = await createClient();
   if ("number" in answer) {
     // A number try: the plain form the page read, and the units box.

@@ -10,12 +10,12 @@ import type { PlayerTick } from "@/app/ui/video/video-player";
 // when they pause, and when the page closes. A failed save keeps what was
 // watched and tries again; the page shows "Not saved, retrying…" meanwhile.
 
-export type SaveState = "idle" | "saving" | "saved" | "retrying" | "closed";
+export type SaveState = "idle" | "saving" | "saved" | "retrying" | "closed" | "someone-else";
 
 const EVERY_MS = 10_000;
 const BACKOFF_MS = [2000, 5000, 10_000, 20_000];
 
-export function useProgressSaver(assignmentId: string | null) {
+export function useProgressSaver(assignmentId: string | null, /** Whose page this is. */ me: string) {
   const tracker = useRef(new WatchTracker());
   const queue = useRef<Segment[]>([]);
   const position = useRef<number | null>(null);
@@ -37,7 +37,7 @@ export function useProgressSaver(assignmentId: string | null) {
       queue.current.push(...tracker.current.take());
       if (!dirty.current && queue.current.length === 0) return;
       const segments = queue.current.splice(0, 200);
-      const body = JSON.stringify({ assignmentId, position: Math.round(position.current * 100) / 100, segments });
+      const body = JSON.stringify({ me, assignmentId, position: Math.round(position.current * 100) / 100, segments });
       dirty.current = false;
       if (keepalive) {
         try {
@@ -56,6 +56,14 @@ export function useProgressSaver(assignmentId: string | null) {
         const res = await fetch("/api/video-progress", { method: "POST", headers: { "content-type": "application/json" }, body });
         if (res.status === 403) {
           setState("closed");
+          return;
+        }
+        if (res.status === 409) {
+          // Refused by the check of who is signed in. Keep what was watched, for Try again; no trying by itself.
+          queue.current.unshift(...segments);
+          dirty.current = true;
+          failures.current = 1;
+          setState("someone-else");
           return;
         }
         if (res.status === 400) {
@@ -83,7 +91,7 @@ export function useProgressSaver(assignmentId: string | null) {
         done();
       }
     },
-    [assignmentId],
+    [assignmentId, me],
   );
   useEffect(() => {
     again.current = () => void send();

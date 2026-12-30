@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { acceptConfirm, closeTour, unit } from "./helpers";
+import { acceptConfirm, closeTour, slowly, unit } from "./helpers";
 import { localSupabase } from "./local-supabase.mjs";
 import { seedNotesClass, UNIT, type NotesClass } from "./notes-seed";
 import { seed } from "./seed-data";
@@ -374,6 +374,135 @@ test("6b. reloading before the last words are saved asks first; staying saves th
   await page.reload();
   await expect(box).toHaveValue("last words");
   expect(asked).toEqual(["beforeunload"]);
+});
+
+test("6c. words typed before the page's code is there: leaving asks, and they're saved", async ({ page }) => {
+  await signIn(page, f.leo.email);
+  const ready = await slowly(page, `/notes/${idOf()}`);
+  const box = page.getByTestId("handout").getByRole("textbox", { name: "Blank 1" });
+  const answer = page.getByTestId("handout").getByRole("textbox", { name: "Your answer: Which organ is the largest?" });
+  await box.fill("early words");
+  await answer.fill("An early answer");
+  let letGo = () => {};
+  const held = new Promise<void>((go) => (letGo = go));
+  let onItsWay = () => {};
+  const sent = new Promise<void>((go) => (onItsWay = go));
+  await page.route(/\/notes\//, async (route) => {
+    if (route.request().method() === "POST") {
+      onItsWay();
+      await held;
+    }
+    await route.fallback();
+  });
+  await ready();
+  // By itself: nothing more is typed.
+  await sent;
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.type());
+    void d.dismiss();
+  });
+  await page.evaluate(() => setTimeout(() => location.reload()));
+  await expect.poll(() => asked).toEqual(["beforeunload"]);
+  letGo();
+  await expect(page.locator('[data-testid="saved-check"][data-visible="true"]')).toHaveCount(1);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.reload();
+  await expect(box).toHaveValue("early words");
+  await expect(answer).toHaveValue("An early answer");
+  expect(asked).toHaveLength(1);
+});
+
+// The handout checks who is signed in before it saves.
+const handoutBoxes = (page: Page) => ({
+  box: page.getByTestId("handout").getByRole("textbox", { name: "Blank 1" }),
+  answer: page.getByTestId("handout").getByRole("textbox", { name: "Your answer: Which organ is the largest?" }),
+  someoneElse: page.getByTestId("handout-someone-else"),
+});
+
+test("6d. words typed early: the page checks who is signed in before it saves", async ({ page, context }) => {
+  await signIn(page, f.leo.email);
+  await page.goto(`/notes/${idOf()}`);
+  const mine = handoutBoxes(page);
+  await mine.box.fill("leo's own");
+  await mine.answer.fill("Leo's answer");
+  await expect(page.locator('[data-testid="saved-check"][data-visible="true"]')).toHaveCount(1);
+
+  await signIn(page, f.student.email);
+  const ready = await slowly(page, `/notes/${idOf()}`);
+  await mine.box.fill("not leo's");
+  await mine.answer.fill("Not Leo's answer");
+  const beside = await context.newPage();
+  await signIn(beside, f.leo.email);
+  await ready();
+  await expect(mine.someoneElse).toContainText("isn’t being saved");
+  // Words typed from here on too.
+  await mine.box.fill("still not leo's");
+  await mine.box.blur();
+  await page.waitForTimeout(2_500);
+  await expect(mine.someoneElse).toBeVisible();
+  await beside.goto(`/notes/${idOf()}`);
+  const leos = handoutBoxes(beside);
+  await expect(leos.box).toHaveValue("leo's own");
+  await expect(leos.answer).toHaveValue("Leo's answer");
+
+  // Signed in again: it saves.
+  await signIn(beside, f.student.email);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(mine.someoneElse).toHaveCount(0);
+  await expect(page.locator('[data-testid="saved-check"][data-visible="true"]')).toHaveCount(1);
+  await beside.goto(`/notes/${idOf()}`);
+  await expect(leos.box).toHaveValue("still not leo's");
+  await expect(leos.answer).toHaveValue("Not Leo's answer");
+});
+
+test("6e. signed out with words not saved yet: the page checks who is signed in before it saves", async ({ page, context }) => {
+  await signIn(page, f.student.email);
+  await page.goto(`/notes/${idOf()}`);
+  const mine = handoutBoxes(page);
+  await expect(mine.box).toBeVisible();
+  await context.clearCookies();
+  await mine.box.fill("typed while signed out");
+  await expect(page.getByTestId("field-error")).toBeVisible();
+  let tries = 0;
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.headers()["next-action"]) tries += 1;
+  });
+  const beside = await context.newPage();
+  await signIn(beside, f.leo.email);
+  await expect(mine.someoneElse).toBeVisible({ timeout: 45_000 });
+  const before = tries;
+  await page.waitForTimeout(6_000);
+  expect(tries).toBe(before);
+  await beside.goto(`/notes/${idOf()}`);
+  await expect(handoutBoxes(beside).box).toHaveValue("leo's own");
+  // The page as the server has it.
+  await page.getByRole("button", { name: "Open my own handout" }).click();
+  await expect(mine.box).toHaveValue("leo's own");
+  await expect(mine.someoneElse).toHaveCount(0);
+});
+
+test("6f. Back: the long answer box is as the server has it", async ({ page }) => {
+  const saved = page.locator('[data-testid="saved-check"][data-visible="true"]');
+  const mine = handoutBoxes(page);
+  // A browser puts words back only in an empty box.
+  await signIn(page, f.student.email);
+  await page.goto(`/notes/${idOf()}`);
+  await mine.answer.fill("");
+  await expect(saved).toHaveCount(1);
+  await signIn(page, f.leo.email);
+  await page.goto(`/notes/${idOf()}`);
+  await mine.answer.fill("Private to Leo");
+  await expect(saved).toHaveCount(1);
+  await signIn(page, f.student.email);
+  // On the way back is the Sign in page, which sends a signed-in student on: that can interrupt a Back.
+  for (let i = 0; i < 8 && !page.url().includes(`/notes/${idOf()}`); i++) {
+    await page.goBack({ waitUntil: "commit" }).catch(() => null);
+    await page.waitForTimeout(1_000);
+  }
+  await expect(page).toHaveURL(new RegExp(`/notes/${idOf()}`));
+  await expect(mine.box).toHaveValue("still not leo's");
+  await expect(mine.answer).toHaveValue("");
 });
 
 test("7. once shown, a change waits for Save changes", async ({ page, browser }) => {

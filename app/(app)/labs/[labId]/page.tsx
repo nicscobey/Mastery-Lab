@@ -165,7 +165,7 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
   // The assigned lab lists that assignment's attempts.
   const attempts = assignment ? ofLab.filter((a) => a.assignmentId === assignment.id) : ofLab;
   const lesson = getLesson(lab.id);
-  if (lesson && assignment) return <LessonStart lesson={lesson} assignment={assignment} attempts={attempts} />;
+  if (lesson && assignment) return <LessonStart me={user.id} lesson={lesson} assignment={assignment} attempts={attempts} />;
   if (lesson) {
     return (
       <>
@@ -276,6 +276,7 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
                 inProgress={inProgress}
                 initialMode={initialMode}
                 assignment={assignment?.id ?? null}
+                me={user.id}
                 phone={lab.phone}
                 guidedText={lab.guidedText}
               />

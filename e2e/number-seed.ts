@@ -23,7 +23,7 @@ export type NumberClass = {
   draftQuizId?: string;
 };
 
-export async function seedNumberClass(label: string, options: { quiz?: boolean; /** The quiz also has a typed answer (4 points, at least 5 words) and one on paper (3 points). */ graded?: boolean; /** The typed answer is scored with this rubric, shown to students. */ rubric?: object; /** The quiz also takes a PDF or Word file (2 points) and has a paper answer (3 points) with photos after submitting. */ files?: boolean; morePeriods?: string[] } = {}): Promise<NumberClass> {
+export async function seedNumberClass(label: string, options: { quiz?: boolean; /** The quiz also has a typed answer (4 points, at least 5 words) and one on paper (3 points). */ graded?: boolean; /** The typed answer is scored with this rubric, shown to students. */ rubric?: object; /** The quiz also takes a PDF or Word file (2 points) and has a paper answer (3 points) with photos after submitting. */ files?: boolean; morePeriods?: string[]; /** The teacher and the class are at a second school (a practice one: nobody's by default, so the other specs don't notice it). */ secondSchool?: boolean } = {}): Promise<NumberClass> {
   const local = localSupabase();
   process.env.DATABASE_URL = local.dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
@@ -56,6 +56,11 @@ export async function seedNumberClass(label: string, options: { quiz?: boolean; 
     const [{ code: invite }] = await s.as(admin, "select public.create_teacher_invite($1) as code", [teacher.email]);
     await s.as(teacher.id, "select public.redeem_teacher_invite($1)", [invite]);
     await s.owner("update public.profiles set display_name = $2 where id = $1", [teacher.id, "Ms. Ruiz"]);
+    if (options.secondSchool) {
+      const [{ id: school }] = await s.owner("insert into public.schools (name, practice, opened_at) values ($1, true, now()) returning id", [`Lakeside ${tag}`]);
+      await s.owner("insert into public.school_members (school_id, user_id, teacher) values ($1, $2, true)", [school, teacher.id]);
+      await s.owner("delete from public.school_members where user_id = $1 and school_id <> $2", [teacher.id, school]);
+    }
     const course = await createCourse(s, teacher.id, `Chemistry ${tag}`, ["Period 2", ...(options.morePeriods ?? [])]);
     const period = course.periods.find((p: { label: string }) => p.label === "Period 2")!;
     const { objectiveId } = await createObjective(s, teacher.id, 0, "Molarity", course.courseId);
@@ -147,6 +152,13 @@ async function asTeacher<T>(c: NumberClass, work: (as: (sql: string, values: unk
     await s.close();
   }
 }
+
+/** Units in the class, and a lab in none of them. Returns the lab's id. */
+export const addUnitsAndLab = (c: NumberClass, titles: string[]) =>
+  asTeacher(c, async (as) => {
+    for (const title of titles) await as("select public.create_unit($1, $2)", [c.courseId, title]);
+    return (await as("select public.add_lab_activity($1, null, 'titration') as id", [c.courseId]))[0].id;
+  });
 
 /** One more choice question (1 point) at the end of the draft quiz. */
 export const addDraftQuestion = (c: NumberClass, prompt: string) =>

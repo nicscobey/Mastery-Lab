@@ -40,12 +40,13 @@ export async function LessonScorePage({ lesson, attemptId, practiced, user }: { 
   const tries = assignmentId ? await getTries(lesson.id, assignmentId, one.studentId) : [one];
   const shown = tries.find((t) => t.attemptId === attemptId) ?? one;
   if (one.studentId !== user.id) return <ForTeacher lesson={lesson} placed={placed} tries={tries} studentId={one.studentId} />;
-  return <ForStudent lesson={lesson} placed={placed} assignmentId={assignmentId} tries={tries} shown={shown} practiced={practiced} />;
+  return <ForStudent me={user.id} lesson={lesson} placed={placed} assignmentId={assignmentId} tries={tries} shown={shown} practiced={practiced} />;
 }
 
 /* ---------- The student ---------- */
 
 async function ForStudent({
+  me,
   lesson,
   placed,
   assignmentId,
@@ -53,6 +54,8 @@ async function ForStudent({
   shown,
   practiced,
 }: {
+  /** Whose page this is: the student whose tries these are. */
+  me: string;
   lesson: LessonEntry;
   placed: Placed | null;
   assignmentId: string | null;
@@ -93,7 +96,7 @@ async function ForStudent({
   const missed = [...new Set(shown.results.flatMap((r) => r.missed))].filter((s) => lesson.lesson.skills.some((x) => x.id === s));
   const left = missed.filter((s) => !practiced.includes(s));
   const practice = (skill: string) => `${labRunHref(lesson.id, "guided")}&attempt=${shown.attemptId}&practice=${skill}${practiced.length ? `&practiced=${practiced.join(",")}` : ""}`;
-  const again = labRunHref(lesson.id, "guided", { assignment: assignmentId, startNew: true });
+  const again = labRunHref(lesson.id, "guided", { assignment: assignmentId, me, startNew: true });
 
   const full = a?.graded && a.completion && !late;
   const title = full ? `Finished! ${points === null ? "Full points" : `${points} of ${pointsWord(points)}`}` : `You got ${shown.right} of ${FINAL_COUNT}`;

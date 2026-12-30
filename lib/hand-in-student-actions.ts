@@ -6,6 +6,7 @@ import { isUuid } from "@/lib/classes";
 import { plainError, type HandInResult } from "@/lib/hand-in/errors";
 import { BUCKET, stitchVersion } from "@/lib/hand-in/stitch-run";
 import { studentHandInPath } from "@/lib/paths";
+import { isSomeoneElses, SOMEONE_ELSE } from "@/lib/whose-page";
 import { createClient } from "@/lib/supabase/server";
 
 // A student's own actions on a hand-in (docs/hand-in-grader-calendar-design.md,
@@ -16,6 +17,8 @@ import { createClient } from "@/lib/supabase/server";
 // checks the hand-in is open to this student (migration 20270114120000).
 
 const stale: HandInResult = { error: "This page is out of date. Reload it and try again.", retry: false };
+
+const notTheirs: HandInResult = { error: SOMEONE_ELSE, retry: false, someoneElse: true };
 
 function studentError(error: { code?: string; message: string }): HandInResult {
   if (error.code === "42501") return { error: "This hand-in isn't open for you any more. Go back to Home to see what's due.", retry: false };
@@ -100,9 +103,11 @@ export async function discardHandInFiles(paths: string[]): Promise<void> {
 export type HandedIn = HandInResult & { version?: number; late?: boolean; pageCount?: number; handedInAt?: string; stitched?: boolean };
 
 /** "Hand in N pages": the draft becomes a new version, then its PDF is stitched (the student is told it's handed in either way). */
-export async function handInWork(assignmentId: string): Promise<HandedIn> {
+export async function handInWork(assignmentId: string, me: string): Promise<HandedIn> {
   await requireUser();
   if (!isUuid(assignmentId)) return stale;
+  // Checks who is signed in before it hands in.
+  if (await isSomeoneElses(me)) return notTheirs;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("hand_in_work", { p_assignment_id: assignmentId });
   if (error || !data) return error ? studentError(error) : { error: "It didn't hand in. Check your connection and try again.", retry: true };
@@ -125,9 +130,10 @@ export async function retryHandInStitch(versionId: string): Promise<{ done: bool
 }
 
 /** "Hand in again": a new draft that starts with the last version's pages. */
-export async function startHandInAgain(assignmentId: string): Promise<HandInResult> {
+export async function startHandInAgain(assignmentId: string, me: string): Promise<HandInResult> {
   await requireUser();
   if (!isUuid(assignmentId)) return stale;
+  if (await isSomeoneElses(me)) return notTheirs;
   const supabase = await createClient();
   const { error } = await supabase.rpc("start_hand_in_again", { p_assignment_id: assignmentId });
   if (error) return studentError(error);

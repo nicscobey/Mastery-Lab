@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isUuid } from "@/lib/classes";
+import { isSomeoneElses } from "@/lib/whose-page";
 import { createClient } from "@/lib/supabase/server";
 
 // A student's place in a video and what they watched since the last save
@@ -15,7 +16,7 @@ export async function POST(request: NextRequest) {
   if (!(request.headers.get("content-type") ?? "").startsWith("application/json")) {
     return NextResponse.json({ error: "invalid" }, { status: 415 });
   }
-  let body: { assignmentId?: unknown; position?: unknown; segments?: unknown };
+  let body: { me?: unknown; assignmentId?: unknown; position?: unknown; segments?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -34,6 +35,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "invalid" }, { status: 400 });
   }
 
+  // The page checks who is signed in before it saves.
+  // Pages opened before the check was added don't send `me`.
+  if (body.me !== undefined && (await isSomeoneElses(body.me))) return NextResponse.json({ error: "someone-else" }, { status: 409 });
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("save_video_progress", {
     p_assignment_id: assignmentId,

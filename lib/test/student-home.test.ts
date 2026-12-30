@@ -17,6 +17,7 @@ import {
   studyLabel,
   testSkillsText,
   tomorrowHeading,
+  takeAgain,
   workLists,
   type HomeHomework,
   type HomeTest,
@@ -225,4 +226,23 @@ test("the line under the greeting", () => {
   assert.equal(say([], [], at(11, 12)), "nothing due Monday");
   assert.equal(say([hw({ id: "a", dueAt: iso(10, 23) }), hw({ id: "b", dueAt: iso(11) })], [quiz({ status: "open" })], thursday), "1 quiz open, 1 due today, 1 due tomorrow");
   assert.equal(say([], [quiz({ id: "1", status: "open" }), quiz({ id: "2", status: "open" }), quiz({ id: "3", kind: "test", status: "open" })], thursday), "2 quizzes and 1 test open, nothing due tomorrow");
+});
+
+test("another attempt the teacher gave this student is to take again; one everyone may take isn't", () => {
+  const now = Date.parse("2026-12-30T18:00:00Z");
+  const t = { excused: false, attemptsUsed: 1, own: { attemptsAllowed: 2, opensAt: null }, opensAt: "2026-12-29T18:00:00Z", closesAt: "2026-12-31T18:00:00Z", nextAttemptAt: null };
+  assert.deepEqual(takeAgain(t, now), { status: "open", attempt: 2, opensAt: t.opensAt });
+  // Nothing of their own, or only extra time: the class's attempts are up to them.
+  assert.equal(takeAgain({ ...t, own: null }, now), null);
+  assert.equal(takeAgain({ ...t, own: { attemptsAllowed: 1, opensAt: null } }, now), null);
+  // Taken, excused, or closed (null: open until the teacher closes it).
+  assert.equal(takeAgain({ ...t, attemptsUsed: 2 }, now), null);
+  assert.equal(takeAgain({ ...t, excused: true }, now), null);
+  assert.equal(takeAgain({ ...t, closesAt: "2026-12-30T18:00:00Z" }, now), null);
+  assert.equal(takeAgain({ ...t, closesAt: null }, now)?.status, "open");
+  // Its own window, later; or the wait between attempts isn't over.
+  const later = "2026-12-31T09:00:00Z";
+  assert.deepEqual(takeAgain({ ...t, own: { attemptsAllowed: 2, opensAt: later } }, now), { status: "upcoming", attempt: 2, opensAt: later });
+  assert.deepEqual(takeAgain({ ...t, nextAttemptAt: later }, now), { status: "upcoming", attempt: 2, opensAt: later });
+  assert.equal(takeAgain({ ...t, nextAttemptAt: "2026-12-30T17:00:00Z" }, now)?.status, "open");
 });

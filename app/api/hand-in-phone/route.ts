@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isUuid } from "@/lib/classes";
+import { isSomeoneElses } from "@/lib/whose-page";
 import { createClient } from "@/lib/supabase/server";
 
 // "Use your phone" on the student's computer (app/ui/hand-in/phone-panel.tsx)
@@ -13,12 +14,15 @@ import { createClient } from "@/lib/supabase/server";
 const NO_STORE = { "cache-control": "no-store" };
 
 export async function POST(request: NextRequest) {
-  let body: { action?: unknown; assignmentId?: unknown; id?: unknown };
+  let body: { me?: unknown; action?: unknown; assignmentId?: unknown; id?: unknown };
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "invalid" }, { status: 400 });
   }
+  // The page checks who is signed in before it asks for photos.
+  // Pages opened before the check was added don't send `me`.
+  if (body.me !== undefined && (await isSomeoneElses(body.me))) return NextResponse.json({ error: "someone-else" }, { status: 409, headers: NO_STORE });
   const supabase = await createClient();
   if (body.action === "drop") {
     if (typeof body.id !== "string" || !isUuid(body.id)) return NextResponse.json({ error: "invalid" }, { status: 400 });

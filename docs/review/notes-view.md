@@ -3,6 +3,8 @@
 Nic, December 29, 2026: the slides looked like rows. This shows every slide as the class sees it, and the
 handout and the answer key as the pages they print on. Design: `docs/made-notes-design.md` §1, §2 and §7.
 
+**Live since Dec 30, 2026 (releases 10 and 11, `c038dda5`).**
+
 **Database first:** `20271214235800_mastery_lab_notes_own_pages.sql`, then the app. The old app works with it.
 If the app goes first, only "Use my own page instead" fails, and says so.
 

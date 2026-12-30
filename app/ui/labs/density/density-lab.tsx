@@ -563,7 +563,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     saver.connect(saved, () => syncNow.current!);
   };
   const begin = (chosen: Mode, fresh: boolean) =>
-    saver.begin(() => startDensityAttempt(chosen, fresh, chosen === "guided" ? assignmentId : null), applySaved, () => startLocal(chosen));
+    saver.begin(() => startDensityAttempt(chosen, fresh, chosen === "guided" ? assignmentId : null, access.me), applySaved, () => startLocal(chosen));
   const enterLab = async (chosen: Mode) => {
     const fresh = chosen !== mode || events.length === 0 || ended !== null;
     // Full screen first: the browser allows it only straight after the click.

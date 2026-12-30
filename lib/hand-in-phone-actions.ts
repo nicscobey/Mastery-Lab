@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { plainError, type HandInResult } from "@/lib/hand-in/errors";
 import { phoneClient } from "@/lib/hand-in/phone-db";
+import { isSomeoneElses, SOMEONE_ELSE } from "@/lib/whose-page";
 import { createClient } from "@/lib/supabase/server";
 
 // The phone handoff (docs/hand-in-grader-calendar-design.md, "Computer: scan
@@ -15,9 +16,10 @@ import { createClient } from "@/lib/supabase/server";
 export type PhoneCode = { token: string; code: string; expiresAt: string };
 
 /** "Use your phone": a new code for 15 minutes (any earlier one stops). */
-export async function startHandInPhone(assignmentId: string): Promise<HandInResult & { phone?: PhoneCode }> {
+export async function startHandInPhone(assignmentId: string, me: string): Promise<HandInResult & { phone?: PhoneCode }> {
   await requireUser();
   if (!isUuid(assignmentId)) return { error: "This page is out of date. Reload it and try again.", retry: false };
+  if (await isSomeoneElses(me)) return { error: SOMEONE_ELSE, retry: false, someoneElse: true };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("start_hand_in_phone", { p_assignment_id: assignmentId });
   if (error || !data) {
@@ -29,9 +31,10 @@ export async function startHandInPhone(assignmentId: string): Promise<HandInResu
 }
 
 /** "Stop using the phone" (or the panel closed). */
-export async function stopHandInPhone(assignmentId: string): Promise<HandInResult> {
+export async function stopHandInPhone(assignmentId: string, me: string): Promise<HandInResult> {
   await requireUser();
-  if (!isUuid(assignmentId)) return { ok: true };
+  // Checks who is signed in before it stops the code.
+  if (!isUuid(assignmentId) || (await isSomeoneElses(me))) return { ok: true };
   const supabase = await createClient();
   const { error } = await supabase.rpc("stop_hand_in_phone", { p_assignment_id: assignmentId });
   return error ? plainError(error) : { ok: true };

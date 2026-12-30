@@ -42,45 +42,66 @@ Branch `claude/many-schools`. Review and hand test: `docs/review/many-schools.md
 - For today's school nothing changes, except "Your school" in Admin.
 - **Needs your yes to go live** (Dec 25: "not yet"). No school is added or invited by it.
 
-# The new notes view (Dec 29, 2026): NOT live
+# Esc in a box, on a slow Mac (Dec 30, 2026): not live
+
+On `claude/shared-browser-start-2`. In a locked quiz, full screen has 3 seconds to close after Esc in one of our boxes, not 1.
+No migration. Review: `docs/review/esc-three-seconds.md`.
+
+# Another attempt shows on Home (Dec 30, 2026): not live
+
+On `claude/shared-browser-start-2`. An attempt a teacher gave one student is on their Home until it's taken. No migration.
+**For Nic to confirm:** unused attempts that everyone may take don't show there. Review: `docs/review/another-attempt-home.md`.
+
+# A page checks who is signed in before it saves or starts (Dec 30, 2026): not live
+
+On `claude/shared-browser-start-2`. For a student's handouts, videos, hand-ins, quizzes, lessons, practice and labs.
+No migration. Review: `docs/review/shared-browser.md` and `docs/review/shared-browser-start.md`.
+
+# A box ticked just as the page's code arrives counts (Dec 30, 2026): not live
+
+On `claude/shared-browser-start-2`. A tick or words given in the moment the page's code reaches the box stayed on the
+screen, or went back, and weren't saved; now they are, once. So are words typed on a handout that early.
+No migration. Review: `docs/review/early-ticks.md`.
+
+# The new notes view (Dec 29, 2026): live since Dec 30, `c038dda5`
 
 Branch `claude/notes-view`, on `claude/scroll-shadow`. Every slide as the class sees it, the handout and answer
 key as the pages they print on, black and white printing, and a teacher's own page in place of STEMwise's. One
 migration, December 14, 2027, 23:58. `docs/review/notes-view.md`.
 
-# Small fixes to Notes (Dec 30, 2026): not live
+# Small fixes to Notes (Dec 30, 2026): live since Dec 30, `c038dda5`
 
 Branch `claude/notes-small-fixes`, on release 10. Jumps past long slides, the cursor on a long slide, long slides on
 several sheets, and three leftovers. No database change. `docs/review/notes-small-fixes.md`.
 
-# Tests on Home only on their days (Dec 29, 2026): not live
+# Tests on Home only on their days (Dec 29, 2026): live since Dec 30, `c038dda5`
 
 Branch `claude/tests-on-their-days`, on main (release 9). "Happening now" shows a quiz or test only on its days or
 while a student is on it; a line under Today leads to the ones still open. Review and hand test:
 `docs/review/tests-on-their-days.md`. Migration `20271214235600_mastery_lab_tests_on_their_days.sql`, database first.
 
-# Preview on a bone lab's page uses the class's list (Dec 29, 2026): not live
+# Preview on a bone lab's page uses the class's list (Dec 29, 2026): live since Dec 30, `c038dda5`
 
 Branch `claude/bone-preview-list`. It showed the Standard list whatever the class had picked.
 `docs/review/bone-preview-list.md`.
 
-# Labs with real glass: a little faster, same graphics (Dec 29, 2026): not live
+# Labs with real glass: a little faster, same graphics (Dec 29, 2026): live since Dec 30, `c038dda5`
 
 Branch `claude/project-thread-l0fwt2`, on `main` (release 9). Titration takes 5 to 11% less time for
 each frame, density up to about 4%. No migration. Review and hand test: `docs/review/lighter-glass.md`.
 
-# Scores like 1.1 were refused (Dec 30, 2026): not live
+# Scores like 1.1 were refused (Dec 30, 2026): live since Dec 30, `c038dda5`
 
 Branch `claude/two-decimals`, on `claude/points-stay-2`. Some ordinary decimals got "Use at most 2 decimals", for scores
 and for what work is worth. No migration. Review and hand test: `docs/review/two-decimals.md`.
 
-# Points on "Grade answers", the rarer cases (Dec 30, 2026): not live
+# Points on "Grade answers", the rarer cases (Dec 30, 2026): live since Dec 30, `c038dda5`
 
 Branch `claude/points-stay-2`, on `claude/points-stay`. Points changed in another tab, points still saving after a few
 other pages, a reload with something still in its box, and who graded last. No migration. Review and hand test:
 `docs/review/points-stay-2.md`.
 
-# Points on "Grade answers" stay as given (Dec 29, 2026): not live
+# Points on "Grade answers" stay as given (Dec 29, 2026): live since Dec 30, `c038dda5`
 
 Branch `claude/points-stay`, on main 9eccdc85. Reloading while points save asks first, and older points can't come
 back on the screen. No migration. Review and hand test: `docs/review/points-stay.md`.

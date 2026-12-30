@@ -26,8 +26,8 @@ export type InvestigationResult = AttemptResult<SavedInvestigation, Score>;
 export type InvestigationHandIn = HandIn<LabEvent, TestRow, string>;
 
 /** Resumes the student's attempt, or starts one (`startNew` abandons the one in progress). */
-export async function startInvestigation(startNew = false, assignmentId: string | null = null): Promise<InvestigationResult> {
-  return startAttempt(JAR, "guided", startNew, assignmentId);
+export async function startInvestigation(startNew = false, assignmentId: string | null = null, me: string | null = null): Promise<InvestigationResult> {
+  return startAttempt(JAR, "guided", startNew, assignmentId, me);
 }
 
 /** Hands it in, with whatever hasn't been saved yet. */

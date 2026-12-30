@@ -46,12 +46,12 @@ function countsText(a: AssignedLesson): string {
   return `The six questions at the end are your score${a.points === null ? "" : `, out of ${pointsWord(a.points)}`}. You can try them again with new questions, and your best score by the due date counts. Mistakes in practice never do.`;
 }
 
-export function LessonStart({ lesson, assignment: a, attempts }: { lesson: LessonEntry; assignment: AssignedLesson; attempts: LabAttemptRow[] }) {
+export function LessonStart({ me, lesson, assignment: a, attempts }: { /** Whose page this is. */ me: string; lesson: LessonEntry; assignment: AssignedLesson; attempts: LabAttemptRow[] }) {
   const going = attempts.find((x) => x.status === "in_progress");
   const done = attempts.filter((x) => x.status === "handed_in").sort((x, y) => y.startedAt.localeCompare(x.startedAt));
   const best = Math.max(...done.map((x) => x.score ?? -1));
-  const run = labRunHref(lesson.id, "guided", { assignment: a.id });
-  const again = labRunHref(lesson.id, "guided", { assignment: a.id, startNew: true });
+  const run = labRunHref(lesson.id, "guided", { assignment: a.id, me });
+  const again = labRunHref(lesson.id, "guided", { assignment: a.id, me, startNew: true });
   return (
     <>
       <FreshOnReturn />
