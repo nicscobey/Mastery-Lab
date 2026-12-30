@@ -55,16 +55,43 @@ The mark is the words themselves. React puts a long answer's saved words back
 in the box as it takes it over, so a saved answer changed early went back to
 the old one, and that was saved. The handout puts the new words back first.
 
-The long answer box has `autocomplete="off"`, itself and on a form around it (Safari heeds only the form).
-A handout checks who is signed in before it saves: `shared-browser.md`.
+## Two students, one browser
+
+A handout's save went to whoever was signed in. With two tabs, one student's
+words could be saved as the next one's, over their own: typed before the page's
+code arrived, typed after the other one signed in, or waiting to be sent while
+nobody was.
+
+- The page now says whose it is with every save (`saveMyWriting`). The server
+  compares that with who is really signed in, and saves only for them. If it's
+  someone else, nothing is saved, it stops trying, and the page says so, with
+  **Try again** (once they've signed in again in another tab) and **Open my own
+  handout**.
+- The long answer box has `autocomplete="off"`, itself and on a form around
+  it: Back can't show the last student's answer in it. Safari heeds only the form.
+
+**The same gap elsewhere.** Quizzes, practice, labs, lessons,
+answer photos and the pages of a hand-in name their own attempt, page or
+folder, and the database refuses another student's. Videos don't: a video's
+place and its answers were saved for whoever was signed in: `shared-browser.md`.
+Starting a quiz, practice, a lab or a lesson had the gap too: `shared-browser-start.md`.
 
 Leaving in the moments before the code has arrived still doesn't ask: nothing is
 there yet to ask.
 
 ## Hand test
 
-The early changes can't be hit by hand on purpose. Tick, type and choose on Grades, Students and Settings as usual:
-each does its thing once.
+Two students, with made-up accounts:
+
+1. As one student, open a handout and type on a line. It saves.
+2. In a second tab, sign out and sign in as another student.
+3. Type more in the first tab. A yellow box says someone else is signed in now
+   and it isn't being saved.
+4. Open the same handout in the second tab: only that student's own words.
+5. In the first tab, press Open my own handout: the second student's page.
+
+The early changes can't be hit by hand on purpose. Tick, type and choose on Grades, Students
+and Settings as usual: each does its thing once.
 
 ## Checked (Dec 30)
 
@@ -83,6 +110,8 @@ each does its thing once.
 - **Handout:** `97-made-notes` 6c types in both kinds of box before the code is there:
   leaving asks, and the words are still there after a reload. It fails without
   the script's mark on the box.
+- **Two students:** 6d (two tabs, early words and later ones, then signed in again), 6e (signed
+  out with words waiting) and 6f (Back). 6f fails without `autocomplete`.
 - **Nearby:** on the last version: in Chromium the quizzes (15 to 18, 21), notes, made notes and
   `85-early-typing` on a fresh test database, 98 of 98; in WebKit `85-early-typing` and made
   notes, 34 of 34; unit tests 1,561 (1 safe-fetch test can't finish in the cloud container).

@@ -47,10 +47,11 @@ No migration. Review: `docs/review/esc-three-seconds.md`.
 On `claude/shared-browser-start-2`. An attempt a teacher gave one student is on their Home until it's taken. No migration.
 **For Nic to confirm:** unused attempts that everyone may take don't show there. Review: `docs/review/another-attempt-home.md`.
 
-# A page checks who is signed in before it saves or starts (Dec 30, 2026): live since Dec 30, `07e1f1ff`
+# Two students in one browser (Dec 30, 2026): live since Dec 30, `07e1f1ff`
 
-On `claude/shared-browser-start-2`. For a student's handouts, videos, hand-ins, quizzes, lessons, practice and labs.
-No migration. Review: `docs/review/shared-browser.md` and `docs/review/shared-browser-start.md`.
+A page left open when another student signs in no longer saves, answers, hands in or starts as them: handouts, videos,
+hand-ins, quizzes, lessons, practice and labs. In `claude/shared-browser-start-2`. No migration. Review:
+`docs/review/shared-browser.md` and `docs/review/shared-browser-start.md`.
 
 # A box ticked just as the page's code arrives counts (Dec 30, 2026): live since Dec 30, `07e1f1ff`
 
