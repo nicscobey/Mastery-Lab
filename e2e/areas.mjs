@@ -97,7 +97,7 @@ export const SPEC_PAGES = {
   '85-test-alerts.both': ['profile'],
   '85-lab-saves': ['login', 'labs/**', 'tests/*/**'],
   '83-leaving-a-test': ['login', '', 'tests/*/**', 'classes/*/tests/**', 'api/waiting/**', 'api/test-events/**'],
-  '97-quiz-clock.both': ['login', 'tests/*/**'],
+  '83-quiz-clock.both': ['login', 'tests/*/**'],
   '83-leaving-and-score.both': ['login', 'tests/*/**', 'classes/*/tests/**'],
   '85-signed-out-quiz': ['login', 'tests/*/**'],
   '85-lost-connection': ['login', 'tests/*/**', 'assignments/*/**', 'classes/*/units/**'],

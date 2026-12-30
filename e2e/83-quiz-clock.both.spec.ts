@@ -15,7 +15,7 @@ type Db = { owner: (sql: string, params?: unknown[]) => Promise<Record<string, u
 async function db<T>(work: (s: Db) => Promise<T>): Promise<T> {
   process.env.DATABASE_URL = localSupabase().dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
-  const s = await Session.open("e2e-97-quiz-clock");
+  const s = await Session.open("e2e-83-quiz-clock");
   try {
     return (await work(s)) as T;
   } finally {
