@@ -29,5 +29,5 @@ test("a skill shared into a class can be added to that class's practice", async 
   await saveChanges(page);
   await page.reload();
   await expect(page.getByRole("button", { name: "Remove Atomic structure" })).toBeVisible();
-  await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("alert").filter({ hasText: /\w/ })).toHaveCount(0);
 });

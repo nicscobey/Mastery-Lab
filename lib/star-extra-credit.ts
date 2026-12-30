@@ -1,3 +1,5 @@
+import { atMostTwoDecimals } from "@/lib/two-decimals";
+
 // Extra credit for stars (docs/game-mode-design.md, GS3): types and words.
 // The database works out each student's points from their stars when read;
 // it's its own item and never changes a practice's own grade. Safe in client
@@ -66,6 +68,6 @@ export const extraCreditText = (earned: number, possible: number) => `${num2(ear
 
 /** Whole numbers or up to two decimals, more than 0 and at most 100. */
 export function validPoints(n: number) {
-  return Number.isFinite(n) && n > 0 && n <= POINTS_MAX && Math.round(n * 100) === n * 100;
+  return n > 0 && n <= POINTS_MAX && atMostTwoDecimals(n);
 }
 export const validTarget = (n: number) => Number.isInteger(n) && n >= 1 && n <= TARGET_MAX;

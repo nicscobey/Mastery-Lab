@@ -59,6 +59,17 @@ Branch `claude/bone-preview-list`. It showed the Standard list whatever the clas
 Branch `claude/project-thread-l0fwt2`, on `main` (release 9). Titration takes 5 to 11% less time for
 each frame, density up to about 4%. No migration. Review and hand test: `docs/review/lighter-glass.md`.
 
+# Scores like 1.1 were refused (Dec 30, 2026): not live
+
+Branch `claude/two-decimals`, on `claude/points-stay-2`. Some ordinary decimals got "Use at most 2 decimals", for scores
+and for what work is worth. No migration. Review and hand test: `docs/review/two-decimals.md`.
+
+# Points on "Grade answers", the rarer cases (Dec 30, 2026): not live
+
+Branch `claude/points-stay-2`, on `claude/points-stay`. Points changed in another tab, points still saving after a few
+other pages, a reload with something still in its box, and who graded last. No migration. Review and hand test:
+`docs/review/points-stay-2.md`.
+
 # Points on "Grade answers" stay as given (Dec 29, 2026): not live
 
 Branch `claude/points-stay`, on main 9eccdc85. Reloading while points save asks first, and older points can't come

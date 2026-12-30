@@ -409,16 +409,17 @@ export async function overrideTestScore(courseId: string, attemptId: string, _pr
 // Grading typed and paper answers
 
 /** `now`: someone else changed it since `was`, so nothing is saved, and this is the score as it is. */
-export type GradeReply = { error?: string; /** The server's clock, once it was saved. */ at?: number; toGrade?: number; now?: Grade };
+export type GradeReply = { error?: string; /** The server's clock, once it was saved, or before `now` was read. */ at?: number; toGrade?: number; now?: Grade; /** Who gave `now`. */ by?: string | null };
 
 const isGrade = (g: Grade) => typeof g === "object" && g !== null && typeof g.comment === "string" && Array.isArray(g.rows) && Array.isArray(g.rowComments);
 
 /** The score as it is now, if it isn't `was` any more. The look and the save are two steps, so two saves in the same moment can still pass each other. */
 async function changedSince(attemptId: string, questionId: string, was: Grade): Promise<GradeReply | null> {
   const supabase = await createClient();
+  const at = Date.now();
   const { data: g, error } = await supabase
     .from("assessment_answer_grades")
-    .select("points, comment, rubric_points, rubric_comments, own_points")
+    .select("points, comment, rubric_points, rubric_comments, own_points, teacher_id, done_by")
     .eq("attempt_id", attemptId)
     .eq("question_id", questionId)
     .maybeSingle();
@@ -431,7 +432,7 @@ async function changedSince(attemptId: string, questionId: string, was: Grade): 
     rowComments: list(g?.rubric_comments).map((c) => (typeof c === "string" ? c : "")),
     own: g?.own_points == null ? null : Number(g.own_points),
   };
-  return sameGrade(was, now) ? null : { now };
+  return sameGrade(was, now) ? null : { now, at, by: ((g?.done_by ?? g?.teacher_id) as string | null | undefined) ?? null };
 }
 
 /** One answer scored with its rubric. Its points are the rows' share of what the question is worth, or the teacher's own, once every row is scored. */

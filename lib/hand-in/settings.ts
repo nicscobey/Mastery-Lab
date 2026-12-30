@@ -1,3 +1,5 @@
+import { atMostTwoDecimals } from "@/lib/two-decimals";
+
 // A hand-in's settings, shared by the teacher's page and the server actions
 // (docs/hand-in-grader-calendar-design.md, Part 1).
 
@@ -96,7 +98,7 @@ export function cleanRubric(value: unknown): RubricRow[] | string {
     const points = row?.points;
     if (!title) return "Give each rubric row a name.";
     if (title.length > 200) return "Keep each rubric row's name to 200 characters or fewer.";
-    if (typeof points !== "number" || !Number.isFinite(points) || points <= 0 || points > 1000 || Math.round(points * 100) !== points * 100) {
+    if (typeof points !== "number" || !Number.isFinite(points) || points <= 0 || points > 1000 || !atMostTwoDecimals(points)) {
       return "Rubric points must be more than 0 and at most 1000.";
     }
     rows.push({ title, points });

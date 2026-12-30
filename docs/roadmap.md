@@ -130,6 +130,10 @@ stages in order.
   a newer one to the same question is saved, the older one replaces it, and the page still shows
   the newer. Very rare: the page stops waiting for an answer after 20 seconds. Keep whichever was
   given last. Needs a database change (found Dec 29, 2026, while testing release 9).
+- [ ] **Points whose reply is lost while you're several pages away:** the points are saved, but back on
+  Grade answers it shows the old ones and "Couldn't save", and the next click asks to "Save over
+  the newer score", as if someone else had given it. Nothing is lost, and either answer works.
+  Look at what's saved before saying it failed (found Dec 30, 2026, testing `claude/points-stay-2`).
 - [ ] **Time added at 0:00 on a very slow connection** (same day): with live messages off and every
   reply taking a minute, it may not be heard before the quiz is handed in. The server would have
   to check, which needs a database change.

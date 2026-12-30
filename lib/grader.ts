@@ -1,3 +1,5 @@
+import { atMostTwoDecimals } from "@/lib/two-decimals";
+
 // The grader's rules in one place (docs/hand-in-grader-calendar-design.md,
 // Part 2; docs/review/grader.md): marks, scores and the student switcher.
 // Pure functions, safe in client components.
@@ -110,7 +112,7 @@ export function parseScore(text: string, max: number): { ok: true; value: number
   if (t === "") return { ok: true, value: null };
   const n = Number(t);
   if (!Number.isFinite(n) || n < 0 || n > max) return { ok: false, message: `Type a score from 0 to ${num(max)}.` };
-  if (Math.round(n * 100) !== n * 100) return { ok: false, message: "Use at most 2 decimals." };
+  if (!atMostTwoDecimals(n)) return { ok: false, message: "Use at most 2 decimals." };
   return { ok: true, value: n };
 }
 

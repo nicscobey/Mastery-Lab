@@ -32,3 +32,34 @@ export function FreshOnReturn() {
   }, [router]);
   return null;
 }
+
+/** The page the browser's Back or Forward last went to, until it's been read again. */
+let wentBackTo: string | null = null;
+/** Pages on the screen that want to hear of it: Next.js can show the page before the browser says it went back. */
+const onScreen = new Set<() => void>();
+if (typeof window !== "undefined")
+  window.addEventListener("popstate", () => {
+    wentBackTo = window.location.pathname;
+    onScreen.forEach((look) => look());
+  });
+
+/**
+ * For a page that others change too: within the app, Back and Forward show it
+ * as it was left, without asking the server (a link there does ask). This
+ * reads it again.
+ */
+export function useFreshOnBack() {
+  const router = useRouter();
+  // Next.js runs this again each time a page it kept is shown.
+  useEffect(() => {
+    const here = window.location.pathname;
+    const look = () => {
+      if (wentBackTo !== here) return;
+      wentBackTo = null;
+      router.refresh();
+    };
+    look();
+    onScreen.add(look);
+    return () => void onScreen.delete(look);
+  }, [router]);
+}
