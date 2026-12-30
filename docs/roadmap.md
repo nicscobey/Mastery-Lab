@@ -133,6 +133,16 @@ stages in order.
 - [ ] **Time added at 0:00 on a very slow connection** (same day): with live messages off and every
   reply taking a minute, it may not be heard before the quiz is handed in. The server would have
   to check, which needs a database change.
+- [ ] **Quizzes on Home only on their days: four small leftovers** (found Dec 29, 2026, in the
+  recheck; `docs/review/tests-on-their-days.md`). Nothing is lost or closed by mistake in any.
+  - [ ] Live view: Close now can still be pressed while it asks who is working. Two presses on a slow
+    connection leave a second "Close this quiz?" box after the quiz has closed. The other two
+    pages turn the button off meanwhile.
+  - [ ] Another attempt with no new dates, inside a make-up's dates the student has already used
+    once, isn't on Home until they begin.
+  - [ ] A make-up whose due day has passed, but whose grade locks later, isn't on Home or in the ones
+    still open until they begin.
+  - [ ] Signed out in another tab, Close now says "Check your connection". It should say to sign in.
 
 ### Stage 2. Families and grades
 
