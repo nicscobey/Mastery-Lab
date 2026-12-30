@@ -652,9 +652,8 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 @media (hover: none) { .handout-go > span { opacity: 1; background: rgb(0 50 96 / 0.85); } }
 @media print { .notes-bar, .notes-strip, .handout-go { display: none !important; } }
 
-/* Two slides on a sheet, each as wide as the paper between its margins. A long one takes the room it needs, and is
-   drawn smaller only if it's longer than the sheet. */
+/* Two slides on a sheet, each as wide as the paper between its margins. A long one takes the room it needs, and
+   one longer than a sheet goes on several (app/ui/printed-slide.tsx). */
 .printed-slide { width: 720px; break-inside: avoid; }
 .printed-slide + .printed-slide { margin-top: 24px; }
-.printed-slide > .slide-picture { width: min(100%, 920px * 1280 / var(--tall, 727)); margin-inline: auto; border: 1px solid #475569; }
-.printed-slide > .slide-long { display: none; }
+.printed-slide > .slide-picture { border: 1px solid #475569; }

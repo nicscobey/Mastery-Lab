@@ -35,10 +35,31 @@ export function usePlaces(onMove?: () => void): Places {
   const still = useRef<number | undefined>(undefined);
   const places = useCallback(() => [...(body.current?.querySelectorAll<HTMLElement>("[data-place]") ?? [])], []);
 
+  /** Goes to a place, under the bar, unless it's there. A slide drawn on the way can be longer than the space kept for it. */
+  const land = useCallback(
+    (place: number, behavior: ScrollBehavior) => {
+      const el = places()[place];
+      if (!el) return false;
+      const end = document.documentElement.scrollHeight - window.innerHeight;
+      const top = Math.max(0, Math.min(end, el.getBoundingClientRect().top + window.scrollY - (bar.current?.offsetHeight ?? 0) - AIR));
+      if (Math.abs(top - window.scrollY) < 2) return false;
+      window.scrollTo({ top, behavior });
+      return true;
+    },
+    [places],
+  );
+  /** Once the page is still: a last step to the place if it isn't there, and the page follows the scrolling again. */
   const settle = useCallback(() => {
-    window.clearTimeout(still.current);
-    still.current = window.setTimeout(() => (aim.current = null), 200);
-  }, []);
+    let tries = 5;
+    const rest = () => {
+      window.clearTimeout(still.current);
+      still.current = window.setTimeout(() => {
+        if (aim.current !== null && tries-- > 0 && land(aim.current, "instant")) rest();
+        else aim.current = null;
+      }, 200);
+    };
+    rest();
+  }, [land]);
   const goTo = useCallback((place: number, now = false) => {
     aim.current = place;
     setAt(place);
@@ -48,13 +69,22 @@ export function usePlaces(onMove?: () => void): Places {
   useLayoutEffect(() => {
     // Once each, however often the page is drawn after it.
     if (!want || want === went.current) return;
-    const el = places()[want.place];
-    if (!el) return;
+    if (!places()[want.place]) return;
     went.current = want;
     settle();
     const calm = want.now || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - (bar.current?.offsetHeight ?? 0) - AIR, behavior: calm ? "instant" : "smooth" });
-  }, [want, places, settle]);
+    land(want.place, calm ? "instant" : "smooth");
+    // Slides drawn on the way move the place it's going to.
+    const page = body.current;
+    if (!page) return;
+    const seen = new ResizeObserver(() => {
+      if (aim.current !== want.place) return seen.disconnect();
+      land(want.place, calm ? "instant" : "smooth");
+      settle();
+    });
+    seen.observe(page);
+    return () => seen.disconnect();
+  }, [want, places, settle, land]);
 
   useEffect(() => {
     const look = () => {
@@ -70,16 +100,18 @@ export function usePlaces(onMove?: () => void): Places {
       if (last && window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2 && last.getBoundingClientRect().top < window.innerHeight - 40) here = all.length - 1;
       setAt(here);
     };
-    // The mouse wheel or a finger takes over at once from a move the keys began.
+    // The mouse wheel, a finger or a press takes over at once from a move the keys began.
     const taken = () => (aim.current = null);
     window.addEventListener("scroll", look, { passive: true });
     window.addEventListener("wheel", taken, { passive: true });
     window.addEventListener("touchmove", taken, { passive: true });
+    window.addEventListener("pointerdown", taken, { passive: true, capture: true });
     return () => {
       window.clearTimeout(still.current);
       window.removeEventListener("scroll", look);
       window.removeEventListener("wheel", taken);
       window.removeEventListener("touchmove", taken);
+      window.removeEventListener("pointerdown", taken, { capture: true });
     };
   }, [places, settle]);
   /** Another view of the notes: from its start, if the page was scrolled down in the last one. */

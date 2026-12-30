@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Handout } from "@/app/ui/handout";
 import { PrintNotes } from "@/app/ui/print-notes";
-import { SlidePicture } from "@/app/ui/slide-view";
+import { PrintedSlide } from "@/app/ui/printed-slide";
 import { requireUser } from "@/lib/auth";
 import { emptyHandout } from "@/lib/made-notes";
 import { getMadePage, getMyWriting, getNotesToOpen, getSlides } from "@/lib/notes-data";
@@ -47,14 +47,7 @@ async function Paper({ noteId, part }: { noteId: string; part: Part }) {
     <PrintNotes title={title} choices={choices.map((p) => ({ label: p.label, href: printNotesPath(noteId, p.id), here: p.id === part }))} look={deck ? "" : undefined}>
       {page && (emptyHandout(page.parts) ? <p>There’s nothing on this page yet.</p> : <Handout title={title} parts={page.parts} files={page.files} answers={part === "finished"} writing={writing} print />)}
       {deck &&
-        deck.slides.map((s, i) => (
-          <div key={s.id} className="printed-slide" data-keep="row" data-testid="printed-slide">
-            <SlidePicture slide={s} files={deck.files} notes={title} />
-            <p className="mt-1 text-right text-sm">
-              {i + 1} of {deck.slides.length}
-            </p>
-          </div>
-        ))}
+        deck.slides.map((s, i) => <PrintedSlide key={s.id} slide={s} files={deck.files} notes={title} place={i + 1} count={deck.slides.length} />)}
     </PrintNotes>
   );
 }

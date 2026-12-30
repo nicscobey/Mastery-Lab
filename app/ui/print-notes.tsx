@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
 import { OverPage } from "@/app/ui/over-page";
 import { PaperPages } from "@/app/ui/paper-pages";
 import { PrintNow } from "@/app/ui/print-now";
@@ -51,7 +51,7 @@ export function PrintNotes({ title, choices, look, children }: { title: string; 
           {choices.length > 1 && (
             <div>
               <p className={label}>What to print</p>
-              <nav aria-label="What to print" className="segments mt-1" data-way="same">
+              <nav aria-label="What to print" className="segments mt-1 max-[360px]:[&>*]:px-2" data-way="same">
                 {choices.map((c) => (
                   <Link key={c.label} href={c.href} replace className="segment" aria-current={c.here ? "page" : undefined}>
                     {c.label}
@@ -62,7 +62,7 @@ export function PrintNotes({ title, choices, look, children }: { title: string; 
           )}
           <div>
             <p className={label}>Ink</p>
-            <div role="group" aria-label="Ink" className="segments mt-1">
+            <div role="group" aria-label="Ink" className="segments mt-1 max-[360px]:[&>*]:px-2">
               {(["bw", "color"] as const).map((x) => (
                 <button key={x} type="button" className="segment" aria-pressed={ink === x} onClick={() => setInk(x)}>
                   {x === "bw" ? "Black and white" : "Color"}
@@ -87,7 +87,8 @@ export function PrintNotes({ title, choices, look, children }: { title: string; 
         </h1>
         <div className={`mx-auto max-w-[816px] print:max-w-none ink-${ink}`} data-testid="paper">
           <PaperPages onPages={count} look={look}>
-            {children}
+            {/* Black and white's bold words and boxes take other room: slides are measured again. */}
+            <Fragment key={ink}>{children}</Fragment>
           </PaperPages>
         </div>
       </main>

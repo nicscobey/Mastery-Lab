@@ -13,7 +13,7 @@ import type { FileMap } from "@/lib/rich-render";
 /** The slide a picture is of, in pixels: a computer's screen under Present's buttons. */
 export const SLIDE_WIDTH = 1280;
 /** And how much of it there is before Present scrolls. */
-const SLIDE_HEIGHT = 727;
+export const SLIDE_HEIGHT = 727;
 
 const BIGGEST = 44;
 const SMALLEST = 18;
@@ -73,8 +73,9 @@ export function keepFitted(el: HTMLElement, fit: () => void) {
  * `step`: how much of it is open. `picture`: it's drawn 1280 across, whatever
  * the screen. `onTall`: the picture shows all of a slide with more on it than a
  * screen holds, which scrolls in Present, and this hears how tall that is.
+ * `up`: how far up it starts, for one sheet's part of a long slide.
  */
-export function SlideOnScreen({ slide: s, step, files, notes, picture = false, onTall }: { slide: Slide; step: number; files: FileMap; notes: string; picture?: boolean; onTall?: (height: number) => void }) {
+export function SlideOnScreen({ slide: s, step, files, notes, picture = false, onTall, up = 0 }: { slide: Slide; step: number; files: FileMap; notes: string; picture?: boolean; onTall?: (height: number, page: HTMLElement) => void; up?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const cover = isTitleSlide(s);
   const blanks = blanksIn(s.html);
@@ -108,13 +109,13 @@ export function SlideOnScreen({ slide: s, step, files, notes, picture = false, o
         el.style.height = `${el.scrollHeight}px`;
         el.style.flex = "none";
       }
-      onTall(SLIDE_HEIGHT + (more > 1 ? more : 0));
+      onTall(SLIDE_HEIGHT + (more > 1 ? more : 0), el);
     });
   }, [s, answer, picture, onTall]);
 
   const words = (html: string) => <RichContent html={html} files={files} open={picture && all} />;
   return (
-    <div className="present-slide flex min-h-0 flex-1 flex-col" role="group" aria-label={slideName(s)} data-testid={picture ? undefined : "present-slide"}>
+    <div className="present-slide flex min-h-0 flex-1 flex-col" style={up ? { position: "relative", top: -up } : undefined} role="group" aria-label={slideName(s)} data-testid={picture ? undefined : "present-slide"}>
       {!cover && <p className="present-bar">{s.section || notes}</p>}
       <div ref={box} className={`min-h-0 flex-1 overflow-y-auto ${cover ? "present-cover" : "present-page"}`}>
         {s.title && <h2 className={cover ? "" : "present-title"}>{s.title}</h2>}

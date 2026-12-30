@@ -6,6 +6,8 @@ export const PAGE = { width: 816, height: 1056, margin: 48 };
 
 /** Something kept whole on one page: how far down it is if nothing moves, and how tall. `withNext`: a heading, never last on a page. */
 export type Piece = { top: number; height: number; withNext?: boolean };
+/** Where something on a slide starts and ends, from the slide's top. */
+export type Line = { top: number; bottom: number };
 export type Sheet = { top: number; height: number };
 
 /**
@@ -38,4 +40,24 @@ export function paginate(pieces: Piece[], bottom: number, gap: number): { pushes
   const end = bottom + moved + margin;
   if (end > last().top + last().height + 0.5) last().height = end - last().top;
   return { pushes, sheets };
+}
+
+/**
+ * A slide longer than a sheet, as the parts that go on one sheet each: `most`
+ * tall at the most, and cut between its lines. Only something taller than a
+ * sheet, such as a picture, is cut through.
+ */
+export function cutSlide(lines: Line[], tall: number, most: number): { top: number; height: number }[] {
+  const parts: { top: number; height: number }[] = [];
+  const cut = (at: number) => lines.some((l) => l.top < at - 0.5 && l.bottom > at + 0.5);
+  // The first place under a line that nothing beside it crosses.
+  const ends = lines.map((l) => l.bottom).filter((end) => !cut(end)).sort((a, b) => a - b);
+  let top = 0;
+  while (tall - top > most + 0.5) {
+    const end = ends.filter((e) => e > top + 1 && e <= top + most).pop() ?? top + most;
+    parts.push({ top, height: end - top });
+    top = end;
+  }
+  parts.push({ top, height: tall - top });
+  return parts;
 }

@@ -38,6 +38,11 @@ Branch `claude/notes-view`, on `claude/scroll-shadow`. Every slide as the class 
 key as the pages they print on, black and white printing, and a teacher's own page in place of STEMwise's. One
 migration, December 14, 2027, 23:58. `docs/review/notes-view.md`.
 
+# Small fixes to Notes (Dec 30, 2026): not live
+
+Branch `claude/notes-small-fixes`, on release 10. Jumps past long slides, the cursor on a long slide, long slides on
+several sheets, and three leftovers. No database change. `docs/review/notes-small-fixes.md`.
+
 # Tests on Home only on their days (Dec 29, 2026): not live
 
 Branch `claude/tests-on-their-days`, on main (release 9). "Happening now" shows a quiz or test only on its days or

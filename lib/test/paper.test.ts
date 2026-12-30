@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PAGE, paginate } from "@/lib/paper";
+import { cutSlide, PAGE, paginate } from "@/lib/paper";
 
 const inside = PAGE.height - 2 * PAGE.margin;
 /** Pieces one under another from the top margin. */
@@ -38,4 +38,28 @@ test("something taller than a page gets a longer sheet, and the next page comes 
   assert.equal(sheets.length, 3);
   assert.equal(sheets[1].height, 1500 + 2 * PAGE.margin);
   assert.equal(pieces[2].top + pushes[1] + pushes[2], sheets[2].top + PAGE.margin);
+});
+
+test("a slide longer than a sheet is cut under a line, never through one", () => {
+  const lines = Array.from({ length: 100 }, (_, i) => ({ top: 60 + i * 30, bottom: 85 + i * 30 }));
+  const tall = 60 + 100 * 30 + 40;
+  const parts = cutSlide(lines, tall, 1000);
+  assert.equal(parts.length, 4);
+  let top = 0;
+  for (const p of parts) {
+    assert.equal(p.top, top);
+    assert.ok(p.height <= 1000);
+    assert.ok(lines.every((l) => l.bottom <= p.top || l.top >= p.top || p.top === 0));
+    top += p.height;
+  }
+  assert.equal(top, tall);
+});
+
+test("two columns: cut where neither one's line is crossed; a picture taller than a sheet is cut through", () => {
+  assert.deepEqual(cutSlide([{ top: 0, bottom: 90 }, { top: 0, bottom: 50 }, { top: 60, bottom: 110 }, { top: 120, bottom: 150 }], 150, 115), [
+    { top: 0, height: 110 },
+    { top: 110, height: 40 },
+  ]);
+  assert.deepEqual(cutSlide([{ top: 0, bottom: 250 }], 250, 100).map((p) => p.height), [100, 100, 50]);
+  assert.deepEqual(cutSlide([], 727, 1000), [{ top: 0, height: 727 }]);
 });

@@ -138,15 +138,19 @@ export async function orderSlides(courseId: string, noteId: string, ids: string[
   return { ok: true };
 }
 
-/** What a student typed on the handout: theirs alone. */
-export async function saveMyWriting(noteId: string, slides: Writing): Promise<NotesResult> {
+/** What a student typed on the handout: theirs alone. `swapped`: it's kept, but the teacher has put another page in its place since. */
+export async function saveMyWriting(noteId: string, slides: Writing): Promise<NotesResult & { swapped?: boolean }> {
   await requireUser();
   const list = slides && typeof slides === "object" ? Object.entries(slides) : [];
   if (!isUuid(noteId) || list.length === 0 || list.length > SLIDES_MAX || !list.every(([id, w]) => isUuid(id) && Array.isArray(w?.fills) && w.fills.length <= 200 && w.fills.every((f) => typeof f === "string") && typeof w.written === "string")) {
     return { error: OUT_OF_DATE, retry: false };
   }
-  const { error } = await (await createClient()).rpc("save_my_notes", { p_note_id: noteId, p_slides: list.map(([slide, w]) => ({ slide, fills: w.fills, written: w.written })) });
-  if (!error) return { ok: true };
+  const supabase = await createClient();
+  const [{ error }, { data: page }] = await Promise.all([
+    supabase.rpc("save_my_notes", { p_note_id: noteId, p_slides: list.map(([slide, w]) => ({ slide, fills: w.fills, written: w.written })) }),
+    supabase.from("note_parts").select("provider").eq("note_id", noteId).eq("part", "student").maybeSingle(),
+  ]);
+  if (!error) return { ok: true, swapped: Boolean(page && page.provider !== "made") };
   // Hidden for now: it keeps trying while the page is open, so it saves once they're shown again.
   return error.code === "42501" ? { error: "your teacher has hidden these notes. Keep this page open, and it saves when they’re back.", retry: true } : plain(error);
 }

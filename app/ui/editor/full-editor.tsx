@@ -379,8 +379,9 @@ export function FullEditor({
     editorNow.current = editor;
     // Words ending in a table or a drawing get an empty line after them with the
     // first change. Make it now: Safari would make it while the cursor is being
-    // put in, and stop the page. It isn't the writer's change, so nothing saves.
-    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta("preventUpdate", true));
+    // put in, and stop the page. It isn't the writer's change, so nothing saves,
+    // and there's nothing to undo.
+    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta("preventUpdate", true).setMeta("addToHistory", false));
     editorRef?.(editor);
   }, [editor, editorRef]);
 

@@ -226,9 +226,18 @@ function Typing({ slide, isNew, notes, sectionsId, uploads, tools, round, change
     (editor: Editor | null) => {
       if (!editor || started.current) return;
       started.current = true;
-      if (first === "words") editor.commands.focus("end", { scrollIntoView: false });
+      if (first !== "words") return;
+      editor.commands.focus("end", { scrollIntoView: false });
+      // On a slide longer than the screen that's below what shows: the slide scrolls to it, once its letters are their size.
+      requestAnimationFrame(() => {
+        const box = page.current;
+        if (!box || editor.isDestroyed) return;
+        fit();
+        const below = editor.view.coordsAtPos(editor.state.selection.head).bottom - box.getBoundingClientRect().bottom;
+        if (below > -8) box.scrollTop += below + 24;
+      });
     },
-    [first],
+    [first, fit],
   );
 
   const question = slide.kind === "question";
