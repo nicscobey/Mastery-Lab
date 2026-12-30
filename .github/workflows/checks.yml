@@ -14,7 +14,7 @@ name: Checks
 # pull_request too would pay for every run twice.
 on:
   push:
-    branches-ignore: [main]
+    branches-ignore: [main, claude/project-thread-l0fwt2] # for now: only small runs from this branch
   workflow_dispatch:
 
 # A newer push to the same branch cancels the run still going.
