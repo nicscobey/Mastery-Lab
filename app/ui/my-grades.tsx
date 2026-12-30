@@ -8,6 +8,7 @@ import { GradeWhatIf } from "@/app/ui/grade-what-if";
 import { LetterScale } from "@/app/ui/letter-scale";
 import { MyScores } from "@/app/ui/my-scores";
 import { SemesterChips } from "@/app/ui/semester-chips";
+import { OverPage } from "@/app/ui/over-page";
 import type { MissedLeft } from "@/lib/after-score";
 import { gradeText } from "@/lib/class-grade";
 import { dropLines } from "@/lib/drop-lowest";
@@ -188,6 +189,7 @@ function PretendStrip({ g, w, pretend, clear, stop }: { g: StudentClassGrade; w:
           Done
         </button>
       </div>
+      <OverPage />
     </div>
   );
 }
@@ -204,7 +206,10 @@ const closedText = (g: StudentClassGrade, w: GradeWords) => {
 
 function GradePanel({ g, now, w, category, pick }: { g: StudentClassGrade; now: number; w: GradeWords; category: string | null; pick: (id: string) => void }) {
   const { overall, letter, counted, categories } = g.grade;
-  const waiting = g.items.filter((i) => groupOf(i) === "waiting").length;
+  const waitingFor = g.items.filter((i) => groupOf(i) === "waiting");
+  const waiting = waitingFor.length;
+  // Its points so far are just beside this, so it's named.
+  const soFar = waiting === 1 && waitingFor[0].soFar ? waitingFor[0].title : null;
   const change = weekChange(g, now);
   const teacher = w.observed ? "the teacher" : "your teacher";
   return (
@@ -235,7 +240,8 @@ function GradePanel({ g, now, w, category, pick }: { g: StudentClassGrade; now: 
               : `From ${plural(counted, "graded item")}.`}
           {g.term && !hasStarted(g.terms!, g.term) && ` ${termName(g.term)} hasn’t started: this work counts there, not in ${termName(g.terms!.current)}.`}
           {g.beside && ` ${besideText(g)}`}
-          {!g.closed && waiting > 0 && ` ${waiting === 1 ? `1 item ${w.you} handed in isn’t` : `${waiting} items ${w.you} handed in aren’t`} in it yet.`}
+          {!g.closed && soFar && ` ${soFar} isn’t in ${w.your} grade yet.`}
+          {!g.closed && !soFar && waiting > 0 && ` ${waiting === 1 ? `1 item ${w.you} handed in isn’t` : `${waiting} items ${w.you} handed in aren’t`} in it yet.`}
         </p>
       </div>
       {categories.length > 0 && !(g.closed && g.closed !== "saved") && (

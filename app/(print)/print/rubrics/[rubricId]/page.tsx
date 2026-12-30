@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PrintNow } from "@/app/ui/print-now";
+import { OverPage } from "@/app/ui/over-page";
 import { requireTeacher } from "@/lib/auth";
 import { getRubricToPrint } from "@/lib/rubric-data";
 import { plainNumber, rubricLine, span } from "@/lib/rubric";
@@ -27,6 +28,7 @@ async function Paper({ rubricId }: { rubricId: string }) {
           <span className="font-semibold text-slate-900">{rubric.name}</span>: {rubricLine(rubric)}
         </p>
         <PrintNow label="Print or save as PDF" />
+        <OverPage />
       </div>
       <main className="mx-auto max-w-[10in] px-6 py-8 text-black print:max-w-none print:p-0">
         <div className="flex items-end justify-between gap-6 border-b border-black pb-2">

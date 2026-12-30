@@ -240,10 +240,19 @@ export function stillTakingCount(
   ).length;
 }
 
+/** Submitted papers with every answer graded, those still waiting, and whether some questions score themselves. */
+export type StillGrading = { done: number; waiting: number; soFar: boolean };
+
 /** The confirm before "Release results". With answers shown and students still able to take it, it asks about the answers. */
-export function releaseConfirmText(periodLabel: string, kindWord: string, showAnswers: boolean, stillTaking: number): string {
+export function releaseConfirmText(periodLabel: string, kindWord: string, showAnswers: boolean, stillTaking: number, grading?: StillGrading): string {
   if (showAnswers && stillTaking > 0) {
     return `${stillTaking} ${stillTaking === 1 ? "student" : "students"} can still take this ${kindWord}. Release answers anyway?`;
+  }
+  if (grading && grading.waiting > 0) {
+    const { done, waiting, soFar } = grading;
+    const now = done === 0 ? "" : `${done} ${done === 1 ? "student sees" : "students see"} their final score${showAnswers ? " and the answers" : ""} now. `;
+    const who = done === 0 ? `${waiting} ${waiting === 1 ? "student" : "students"}` : waiting;
+    return `Release results in ${periodLabel}? ${now}${who} still ${waiting === 1 ? "has" : "have"} answers for you to grade: they see ${soFar ? "a score so far, and their final score" : "their score"} as soon as you finish.`;
   }
   return `Release results in ${periodLabel}? Students who have submitted see their scores${showAnswers ? " and the answers" : ""} now.`;
 }
@@ -322,21 +331,42 @@ export function eventText(kind: string, detail: Record<string, unknown>, excused
           ? "switched windows"
           : reason === "page_left"
             ? "closed or left the page"
-            : null;
+            : reason === "other_app"
+              ? "opened another app"
+              : reason === "mac_slept"
+                ? "the Mac went to sleep"
+                : reason === "user_switched"
+                  ? "switched to another account on the Mac"
+                  : reason === "lock_ended"
+                    ? "turned off the lock"
+                    : reason === "not_full_screen"
+                      ? "didn't go to full screen in time"
+                      : null;
   switch (kind) {
     case "started":
       return "Started";
     case "resumed":
-      return "Opened it again (resumed)";
+      return detail.locked ? "Opened it again. Locked out until let back in" : "Opened it again (resumed)";
     case "reloaded":
       return "Reloaded the page (not counted)";
     case "answered":
       return "Answered";
     case "left":
+      if (excused && detail.slip) return why ? `Away for a moment, and back within 5 seconds: ${why}` : "Away for a moment, and back within 5 seconds";
       if (excused) return "Left full screen (excused: reference sheet or calculator open)";
-      return why ? `Left the test: ${why}` : "Left the test";
+      return `${why ? `Left the test: ${why}` : "Left the test"}${detail.locked ? ". Locked out" : ""}`;
+    case "locked":
+      return detail.reason === "window_blur" || detail.reason === "fullscreen_exit" ? "Wasn't back in 5 seconds. Locked out" : `Left the test${why ? `: ${why}` : ""}. Locked out`;
+    case "file_opened":
+      return "Opened the window for choosing a file";
+    case "file_closed":
+      return "Closed the window for choosing a file";
+    case "panel_esc":
+      return "Pressed Esc on the calculator or another box, which closed full screen (not counted)";
+    case "let_in":
+      return "Was let back in";
     case "returned":
-      return "Came back";
+      return detail.waiting ? "Came back. Waiting to be let in" : "Came back";
     case "reference_opened":
       return "Opened a reference sheet or the calculator";
     case "reference_closed":

@@ -1,3 +1,4 @@
+import { stillGrading, type SoFar } from "@/lib/score-so-far";
 import { toDrop } from "@/lib/drop-lowest";
 import { markOf, noScore, typedScore, withChange, type ScoreChange } from "@/lib/score-changes";
 import { letterFor, oneDecimal, type Letters } from "@/lib/letters";
@@ -170,6 +171,8 @@ export type ClassGradeItem = {
   policyOn?: boolean;
   /** The student can see its score. */
   released: boolean;
+  /** Not yet, and the teacher is still grading it: the points so far. Never part of a grade. */
+  soFar?: SoFar | null;
   /** The semester it counts in, and its quarter or exam; null when the class has none. */
   term: Place | null;
   part: Place | null;
@@ -261,7 +264,7 @@ function enteredWords(i: ClassGradeItem, grade: number | null, typed: number | n
   const mark = markOf(i.status, i.change);
   const missing = mark ? mark.is === "missing" : i.status === "missing";
   const late = mark ? mark.is === "late" : i.status === "late" || i.status === "late_score_pending" || i.lateDeduction > 0;
-  const off = mark?.is === "late" && mark.percent > 0 ? `Late: ${gradeText(mark.percent).replace("%", "")} points off` : late ? "Late" : null;
+  const off = mark?.is === "late" && mark.percent > 0 ? `Late: ${gradeText(mark.percent)} off` : late ? "Late" : null;
   if (grade === null) {
     if (late) return { main: "Late", note: "Doesn’t count until there’s a score", tone: "late" };
     return { main: missing ? "Missing" : i.status === "missing" ? "No score yet" : countedWords({ ...i, change: null }).main, note: "Doesn’t count for or against you", tone: missing ? "missing" : "waiting" };
@@ -274,7 +277,7 @@ function enteredWords(i: ClassGradeItem, grade: number | null, typed: number | n
 
 function countedWords(i: ClassGradeItem): ItemWords {
   const grade = itemGrade(i);
-  if (i.status === "score_hidden") return HIDDEN;
+  if (i.status === "score_hidden") return i.soFar ? { main: "Being graded", note: stillGrading(i.soFar), tone: "waiting" } : HIDDEN;
   if (i.change) {
     const typed = typedScore(i.status, i.change);
     const mark = markOf(i.status, i.change);
@@ -290,7 +293,7 @@ function countedWords(i: ClassGradeItem): ItemWords {
     return { main: "Missing", note: `Counts as ${gradeText(grade ?? 0)}`, tone: "missing" };
   }
   if (grade !== null) {
-    const off = i.lateDeduction > 0 ? `Late: ${gradeText(i.lateDeduction).replace("%", "")} points off` : null;
+    const off = i.lateDeduction > 0 ? `Late: ${gradeText(i.lateDeduction)} off` : null;
     if (i.status === "late" && !off && grade === 0 && !i.policyOn) {
       // No late policy: 0 until the teacher says otherwise. A 0 with no reason looks like a mistake.
       const got = i.scorePct !== null && i.scorePct > 0 ? `You got ${gradeText(i.scorePct)}. ` : "";

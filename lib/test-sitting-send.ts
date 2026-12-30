@@ -1,6 +1,6 @@
 import { BUSY, SIGNED_OUT, TRY_AGAIN } from "@/lib/db-errors";
 import type { MyResult } from "@/lib/student-tests";
-import type { SaveReply } from "@/lib/test-sitting-actions";
+import type { HeartbeatReply, SaveReply } from "@/lib/test-sitting-actions";
 
 // What the sitting's page sends (app/api/test-sitting). It always answers: a
 // lost connection, a server that failed, and one that never replies all come
@@ -16,7 +16,7 @@ export type SittingSave = Save &
     | { do: "given"; given: unknown }
     | { do: "number"; typed: string | null; unit: string | null }
   );
-export type SittingCall = SittingSave | { do: "submit"; attemptId: string };
+export type SittingCall = SittingSave | { do: "submit" | "beat"; attemptId: string } | { do: "kept"; attemptId: string; answers: SittingSave[] };
 
 type Reply<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -48,3 +48,37 @@ async function send<T>(call: SittingCall, { keepalive = false, fetcher = fetch, 
 
 export const sendAnswer = (save: SittingSave, options?: Parameters<typeof send>[1]) => send<SaveReply>(save, options);
 export const sendSubmit = (attemptId: string, options?: Parameters<typeof send>[1]) => send<MyResult>({ do: "submit", attemptId }, options);
+/** A sign of life, answered with the server's clock and deadline. Not kept waiting long unless asked to: another follows. */
+export const sendBeat = (attemptId: string, options?: Parameters<typeof send>[1]) => send<HeartbeatReply>({ do: "beat", attemptId }, { giveUpMs: 8000, ...options });
+
+/** Over by now: which of these answers the server has after all (their questions). */
+export const sendKept = (attemptId: string, answers: SittingSave[], options?: Parameters<typeof send>[1]) => send<string[]>({ do: "kept", attemptId, answers }, options);
+
+/** How long a reply may take when nothing else can get the student further. */
+export const LONGEST_MS = 240_000;
+const MORE_AFTER_MS = [20_000, 40_000, 80_000];
+/**
+ * For what may be asked more than once: on a very slow connection every reply
+ * can take longer than one try is given. So a slow one is still listened for
+ * while the next is on its way, and the first answer counts. "Didn't get
+ * through" only when none is left to wait for.
+ */
+export function sendPatiently<T>(ask: (options: { giveUpMs: number }) => Promise<Reply<T>>, moreAfterMs: readonly number[] = MORE_AFTER_MS): Promise<Reply<T>> {
+  return new Promise((resolve) => {
+    let waiting = 0;
+    let more: ReturnType<typeof setTimeout> | undefined;
+    let answered = false;
+    const go = (n: number) => {
+      waiting += 1;
+      more = setTimeout(() => go(n + 1), moreAfterMs[Math.min(n, moreAfterMs.length - 1)]);
+      void ask({ giveUpMs: LONGEST_MS }).then((r) => {
+        waiting -= 1;
+        if (answered || (!r.ok && r.error === NO_ANSWER && waiting > 0)) return;
+        answered = true;
+        clearTimeout(more);
+        resolve(r);
+      });
+    };
+    go(0);
+  });
+}

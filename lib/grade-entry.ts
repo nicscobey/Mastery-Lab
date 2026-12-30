@@ -60,7 +60,7 @@ export function cellLook(cell: GradeCell | null, show?: ShownAs): CellLook {
   // How many of a lesson's six they got, also when finishing it is the grade.
   if (cell.lesson && LESSON_DONE.has(cell.status)) notes.push(`Got ${sixText(cell.currentPct)}`);
   const off = !status || status !== "late" ? 0 : mark ? mark.percent : typedScore(cell.status, cell.change) === null ? (cell.lateDeduction ?? 0) : 0;
-  const word = !status || main === STATUS_WORDS[status] ? null : off > 0 ? `Late −${points(show?.as === "points" && show.worth > 0 ? (off * show.worth) / 100 : off)}` : STATUS_WORDS[status];
+  const word = !status || main === STATUS_WORDS[status] ? null : off > 0 ? `Late −${points(off)}%` : STATUS_WORDS[status];
   return { main, pct, status, word, notes, entered };
 }
 

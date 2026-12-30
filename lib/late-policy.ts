@@ -144,10 +144,10 @@ export function policyExamples(p: LatePolicy): string[] {
   return lines;
 }
 
-/** "Late −20" style label for a grade cell; null when nothing was taken off. */
+/** "Late −20%" style label for a grade cell; null when nothing was taken off. */
 export function deductionLabel(points: number | null | undefined): string | null {
   if (!points || points <= 0) return null;
-  return `Late −${Number.isInteger(points) ? points : points.toFixed(1)}`;
+  return `Late −${Number.isInteger(points) ? points : points.toFixed(1)}%`;
 }
 
 /** "Apply to 14 grades" / "Apply to 1 grade" / "Apply" (nothing changes yet). */

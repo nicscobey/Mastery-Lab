@@ -40,10 +40,70 @@ practical, score and report. Only the middle differs:
 3. Every bone picked up opens the practical: name 3 bones, name 4 gold parts,
    and say what's true of 3 more. The seven parts are all different.
 
-**Levels.** Each part is marked for high school or college with one word in
-its file in `regions/` (`level: "college"`). The labs show the high school
-ones: 8 bones or groups and 15 parts in the arm, 8 and 18 in the leg, 7 and 14 in the
-trunk, 10 and 13 in the skull. The models have the college parts marked too (11, 13, 2 and 2), so changing a level needs no new model.
+**Bone lists.** A class learns one of three lists (Nic, Dec 28, 2026). Each has
+everything in the one before it:
+
+| List | Bones named | Key parts |
+| --- | --- | --- |
+| Essentials | 30 | 22 |
+| Standard (unless the teacher picks another) | 45 | 56 |
+| Extended | 55 | 81 |
+
+- Each bone and part says which list it starts on, in its file in `regions/`
+  (`on: "standard"` or `"extended"`; Essentials if it says nothing). A class can
+  also add or drop single names. Dropping a bone drops its parts.
+- Learning, quick checks, practice, the practical and its wrong choices all use
+  the list. The other bones stay in place with no name, and can't be picked up.
+- A quick check says which names it uses (`uses`). If one isn't on the list, an
+  easier question is asked (`easier`), or none.
+- The practical asks each thing once. It has 10 questions, with more bones where
+  the list has few parts. A very short list has fewer (the skull on Essentials: 9).
+  The 60 points are shared by however many there are. If no quick check is left,
+  its 20 points go to the practical.
+- The wrist bones and the tarsals are named inside their group: the whole bone is
+  gold. On Extended the three cuneiforms are named one by one, instead of as a group.
+- The list belongs to the class (`courses.bone_list`), for all its periods. An
+  attempt keeps the list it was started with (`lab_attempts.bone_list`).
+- The database gives every new attempt its list, whatever version of the lab the
+  page asks for. Attempts from before there were lists have none. They're read
+  with exactly the bones, questions and choices they had; a test holds them to it.
+
+**Picking the list.** A unit with a bone lab has one line at its top, "Bone list:
+Standard (45 bones and 56 parts)", with Change for teachers who may change the
+class's settings. The picker (`app/ui/bone-list-picker.tsx`) has the three lists,
+then every name with a check. A check always means the name is on the list, the
+same rule as "Add to class". Before a new list is saved, it says how many bone
+labs are assigned, how many students have started, and that their work keeps
+the list it was started with. No list picked yet is stored as empty, and works
+as Standard.
+
+**Adding one lab.** Before a bone lab is added, a step says which list it will
+use (`app/ui/bone-list-step.tsx`). A class with a list keeps it, and there's
+nothing to choose. A class without one picks it there, once, and it becomes the
+class's list, saved before the lab is added. If someone else picked first,
+theirs stays: nothing is added, and the step shows their list. Once it's added,
+the message says which list the lab uses, read from the database then, and if the
+class's list was changed while the box was open, that too (`used-list.ts`). A teacher who
+can't change the class's settings sees the list but can't pick one. The step
+takes several classes at once, for the library: it says which list each checked class
+uses, and one pick covers the ones with none. From a class, the library's Add opens
+this box for a bone lab, though it asks nothing for other labs.
+
+**What follows the list.** Everything a class does with bones must read this one
+list, so nothing asks for a name the students weren't given:
+
+| What | Now |
+| --- | --- |
+| The four bone labs, their practice, practical and score | Follow it |
+| A teacher's Preview opened from the class | Follows it |
+| The unit's practice, notes, slides and test | Not made yet. Each must read the list when it's made |
+| Adding one lab with "+ Add lab" (Units, Materials) | Says which list it will use, or asks once |
+| Adding one lab from the library, to one class or several | The same step, under "Where it goes" |
+| Adding a whole unit | Not built. It uses the same picker |
+
+On the server, read it with `classBones(courseId)` (`lib/labs/dissection/class-list.ts`,
+from the database's `class_bone_list`). It answers the list, whether anyone has
+picked one, and what's assigned. `idsOn(list)` (`choose-bones.ts`) gives the names.
 
 **Adding a set:** one file in `regions/` made with `boneSet`, its marks as in
 `demo/anatomy/bones.mjs`, `leg-bones.mjs`, `trunk-bones.mjs` and `skull-bones.mjs`, its line in `regions.ts` and `labs.ts`, its page in

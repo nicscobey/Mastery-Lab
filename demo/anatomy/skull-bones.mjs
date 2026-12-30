@@ -45,6 +45,7 @@ MARKS["mandible condyle"] = pair((at, x) => mark(F.mandible, at(48, 1505, 95), (
 MARKS["mandible coronoid"] = pair((at, x) => mark(F.mandible, at(45, 1494, 135), (p) => p[1] > 1483 && p[2] > 122 && x(p) > 20, jaw));
 
 RAW.parietal = join(parietal); RAW.temporal = join(temporal); RAW.zygomatic = join(two("zygomatic bone", 2400)); RAW.nasal = join(two("nasal bone", 900));
+RAW.lacrimal = join(two("lacrimal bone", 900)); RAW.palatine = join(two("palatine bone", 2400)); RAW.vomer = bone("vomer", 1800); RAW.conchae = join(two("inferior nasal concha", 1600)); RAW.hyoid = bone("hyoid bone", 3000);
 RAW.maxilla = join([...maxilla, ...teeth("upper")]); RAW.mandible = join([RAW.mandible, ...teeth("lower")]);
 
 for (const sex of ["male", "female"]) {

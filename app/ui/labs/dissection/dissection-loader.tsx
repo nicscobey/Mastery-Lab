@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import type { LabAccess } from "@/lib/labs/access";
+import type { BoneList } from "@/lib/labs/dissection/bones";
 
 // The dissection table runs in the browser only (WebGL); it isn't server-rendered.
 const DissectionLab = dynamic(() => import("./dissection-lab"), {
@@ -13,7 +14,7 @@ const DissectionLab = dynamic(() => import("./dissection-lab"), {
   ),
 });
 
-/** `labId`: one lab for each region (lib/labs/dissection/labs.ts). */
-export function DissectionLoader({ labId, title, access }: { labId: string; title: string; access: LabAccess }) {
-  return <DissectionLab labId={labId} title={title} access={access} />;
+/** `labId`: one lab for each region (lib/labs/dissection/labs.ts). `list`: the class's bone list. */
+export function DissectionLoader({ labId, title, access, list }: { labId: string; title: string; access: LabAccess; list: BoneList | null }) {
+  return <DissectionLab labId={labId} title={title} access={access} list={list} />;
 }

@@ -10,6 +10,8 @@ import { authFile, seed } from "./seed-data";
 // backdrop blur, which traps fixed children: the panel used to be squashed to
 // the header's height, the sheet wasn't drawn and the zoom read "NaN%".
 // Each run makes its own quiz (every sheet, open now in Period 2, Avery's).
+// It doesn't lock students out for leaving: each test opens the same attempt
+// again in a new tab. That lock is e2e/83-leaving-a-test.
 const { chem } = seed;
 const [p2] = chem.periods;
 const SHEETS = ["Periodic table", "Electronegativity", "Polyatomic ions", "Activity series", "Solubility chart"];

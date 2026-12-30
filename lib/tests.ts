@@ -74,6 +74,8 @@ export type TestPeriod = {
   /** A student, or the Test student, has started it. */
   started: boolean;
   counts: { notStarted: number; inProgress: number; submitted: number; missing: number };
+  /** Submitted, with answers still to grade. */
+  toGrade: number;
   /** Students who can still take it (working, or before their own close with an attempt left). */
   stillTaking: number;
 };
@@ -123,7 +125,7 @@ export const readAssessment = cache(async (testId: string) => {
     .from("assessments")
     .select(
       `id, title, kind, instructions, instructions_html, status, time_limit_minutes, shuffle_questions, shuffle_choices, attempt_counts, archived_at,
-       test_only_objective_id, paper_upload_minutes, one_at_a_time, allow_back, calculator, reference_sheet_ids, results_release, show_answers,
+       test_only_objective_id, paper_upload_minutes, one_at_a_time, allow_back, lock_on_leave, calculator, reference_sheet_ids, results_release, show_answers,
        practice_missed, points_back, points_back_days, code_lock_after, attempts_allowed, attempt_wait, show_questions_after_close, updated_at, library_unread,
        items:assessment_items(kind, question_id, objective_id, draw_count, points, question:questions(${QUESTION_COLUMNS})),
        periods:assessment_assignments(id, class_id, opens_at, closes_at, graded, reference_sheet_ids, results_release, show_answers, results_released_at,
@@ -179,7 +181,7 @@ export async function getTestBuilder(content: ClassOutline, testId: string): Pro
     rowsFor(assignmentIds, (ids) =>
       supabase
         .from("test_gradebook_cells")
-        .select("assessment_assignment_id, student_id, status, past_close, attempts_used, attempts_allowed")
+        .select("assessment_assignment_id, student_id, status, score_percent, past_close, attempts_used, attempts_allowed")
         .in("assessment_assignment_id", ids)
         .eq("enrollment_status", "active")
         .order("assessment_assignment_id")
@@ -241,6 +243,7 @@ export async function getTestBuilder(content: ClassOutline, testId: string): Pro
         archived: p.archived_at !== null,
         started: started.has(p.id),
         counts: { notStarted: n("not_started"), inProgress: n("in_progress"), submitted: n("submitted"), missing: n("missing") },
+        toGrade: mine.filter((c) => c.status === "submitted" && c.score_percent === null).length,
         stillTaking: stillTakingCount(
           mine.map((c) => ({
             removed: false,

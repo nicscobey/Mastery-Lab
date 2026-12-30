@@ -5,7 +5,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCourse, createTeacher, createUser, enrollStudent, linkObserver } from './lib/fixtures.mjs';
-import { A, B, staff, s, tag, rejects, call, emailOf, signUp, rename, year, PNG, CHOICES, openSchools, closeSchools } from './lib/two-schools.mjs';
+import { A, B, staff, s, tag, rejects, call, emailOf, signUp, rename, year, PNG, BONES, CHOICES, openSchools, closeSchools } from './lib/two-schools.mjs';
 
 before(openSchools);
 after(closeSchools);
@@ -102,6 +102,29 @@ test('notes, their answer keys and what a student writes on them stay at their s
   assert.notEqual(await read(B.observer, B, 'finished'), null);
 });
 
+test('leaving a quiz, the score so far and bone lists stay at their school', async () => {
+  const waiting = async (uid) => (await call(uid, 'students_waiting_to_get_in()')).students.map((x) => x.attempt_id);
+  for (const [me, other] of [[A, B], [B, A]]) {
+    assert.deepEqual(await waiting(me.teacher), [me.locked.attempt]);
+    assert.deepEqual(await waiting(me.both), []);
+    for (const uid of [me.teacher, me.both]) {
+      assert.deepEqual(await call(uid, 'let_students_back_in($1::uuid[])', [[other.locked.attempt]]).catch((e) => e.code), '42501');
+      for (const [fn, id] of [['class_bone_list($1)', other.course.courseId], ['save_bone_list($1, null)', other.course.courseId]]) await rejects(call(uid, fn, [id]), '42501');
+      assert.deepEqual(await s.as(uid, 'select * from public.test_scores_so_far($1)', [other.graded.id]).catch((e) => (assert.equal(e.code, '42501'), [])), []);
+    }
+    for (const [fn, id] of [['open_assessment_attempt($1, gen_random_uuid())', other.locked.attempt], ['lab_bone_list($1)', other.bones], ['my_test_hand_graded($1)', other.graded.given]]) {
+      await rejects(call(me.student, fn, [id]), '42501');
+    }
+    assert.equal(await call(me.student, 'assessment_page_asked($1)', [other.locked.attempt]), null);
+    // Each school's own work as it should be.
+    assert.deepEqual((await s.as(me.teacher, 'select student_id, possible::int from public.test_scores_so_far($1)', [me.graded.id])), [{ student_id: me.student, possible: 3 }]);
+    assert.equal((await call(me.student, 'get_assessment_result($1)', [me.graded.attempt])).so_far.waiting, 1);
+    assert.deepEqual(await call(me.student, 'lab_bone_list($1)', [me.bones]), BONES);
+    assert.deepEqual((await call(me.teacher, 'class_bone_list($1)', [me.course.courseId])).list, BONES);
+  }
+  assert.notEqual((await s.owner('select locked_at from public.assessment_attempts where id = $1', [A.locked.attempt]))[0].locked_at, null, 'still locked');
+});
+
 test('a teacher at two schools works in one at a time, and changes between them', async () => {
   const osei = await teachesAtBoth();
   const at = async () => (await call(osei, 'my_schools()')).school.id;
@@ -139,6 +162,18 @@ test('a teacher at two schools works in one at a time, and changes between them'
   assert.deepEqual(await call(osei, 'schools_waiting()'), { [A.school]: 0, [B.school]: 1 });
   await call(osei, 'choose_school($1)', [A.school]);
   assert.deepEqual(await waiting(), [0, 0]);
+  await call(osei, 'choose_school($1)', [B.school]);
+  // So is a student who left a quiz and is waiting to get back in.
+  const quiz = await call(osei, "create_test($1, null, 'Left', 'quiz')", [lake.courseId]);
+  await call(osei, "create_test_question($1, null, 'Pick', array['Right', 'Wrong'], 1, null, 1)", [quiz]);
+  await call(osei, 'publish_test($1)', [quiz]);
+  const quizGiven = await call(osei, "assign_test($1, $2, now() - interval '1 hour', now() + interval '1 day', true, '{}', 'on_submit', false)", [quiz, period.id]);
+  const { attempt_id: left } = await call(rui, 'start_assessment_attempt($1, null, gen_random_uuid())', [quizGiven]);
+  for (const [kind, detail] of [['left', '{"reason": "tab_hidden"}'], ['returned', '{}']]) await call(rui, 'record_assessment_event($1, $2, now(), $3::jsonb)', [left, kind, detail]);
+  const stuck = async () => (await call(osei, 'students_waiting_to_get_in()')).students.map((x) => x.attempt_id);
+  assert.deepEqual(await stuck(), [left]);
+  await call(osei, 'choose_school($1)', [A.school]);
+  assert.deepEqual(await stuck(), []);
   await call(osei, 'choose_school($1)', [B.school]);
   // Copying from one school to the other isn't possible.
   await rejects(call(osei, 'copy_class($1, $2)', [lake.courseId, oak.courseId]), '22023', 'another school');

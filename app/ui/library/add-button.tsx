@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useId, useState } from "react";
 import { primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { PopUp } from "@/app/ui/pop-up";
@@ -11,9 +12,15 @@ import { useInBrowser } from "@/app/ui/local-time";
 import { itemsText, WhatToAddChip, WhatToAddHeading, WhatToAddRow } from "@/app/ui/what-to-add";
 import type { LibraryItem } from "@/lib/library/kinds";
 import { firstTicked, guessUnit, type LibraryClass } from "@/lib/library/place";
+import { usesBoneList } from "@/lib/labs/dissection/labs";
+import { usedListsSay } from "@/lib/labs/dissection/used-list";
 import { addFromLibrary, undoFromLibrary, type Added, type Bring, type Place } from "@/lib/library-actions";
 import { labActivityPath, notesPath, practicePath, testPath } from "@/lib/paths";
+import type { LibraryBones } from "./bones";
 import type { Into } from "./into";
+
+// A bone lab says which bone list it will use (docs/labs/dissection-lab.md, "Adding one lab"). The step has every bone's name, so it's only loaded then.
+const LibraryBoneStep = dynamic(() => import("@/app/ui/bone-list-step").then((m) => m.LibraryBoneStep), { ssr: false, loading: () => <p role="status">Checking the bone list…</p> });
 
 const NONE = "none";
 const NEW = "new";
@@ -46,7 +53,7 @@ function useBring(item: LibraryItem, cls?: LibraryClass) {
 /** Adds, then says where it went, with a way there and Undo. Answers what went wrong, by class. */
 function useAdd(item: LibraryItem, classes: LibraryClass[]) {
   const toast = useToast();
-  return async (places: Place[], bring: Bring[] = []): Promise<{ error: string | null; problems: Record<string, string>; added: string[] }> => {
+  return async (places: Place[], bring: Bring[] = [], shown: Record<string, string> = {}): Promise<{ error: string | null; problems: Record<string, string>; added: string[] }> => {
     const r = await reach(addFromLibrary(item.id, places, bring));
     // Couldn't reach the server: only an error came back.
     const added = r.added ?? [];
@@ -57,8 +64,9 @@ function useAdd(item: LibraryItem, classes: LibraryClass[]) {
       const draft = only?.into && cls?.drafts.find((d) => d.id === only.into);
       const where = !only ? `${added.length} classes` : unit ? `${unit} in ${cls?.name}` : `Materials in ${cls?.name}`;
       const came = BRINGS.filter((k) => added.some((a) => a.activityId && a[k]));
+      const lists = usedListsSay(added.flatMap((a) => (a.boneList ? [{ className: classes.find((c) => c.id === a.courseId)?.name ?? "This class", list: a.boneList, shown: shown[a.courseId] }] : [])));
       toast({
-        message: draft ? `Put its questions in “${draft.title}” in ${cls?.name}. Students can’t see it.` : `Added “${item.name}”${came.length > 0 ? `${came.length > 1 ? ", its " : " and its "}${came.join(", ").replace(/, (?=[^,]*$)/, " and ")}` : ""} to ${where}. Students can’t see ${item.kind === "notes" ? "them" : "it"} yet.`,
+        message: draft ? `Put its questions in “${draft.title}” in ${cls?.name}. Students can’t see it.` : `Added “${item.name}”${came.length > 0 ? `${came.length > 1 ? ", its " : " and its "}${came.join(", ").replace(/, (?=[^,]*$)/, " and ")}` : ""} to ${where}. Students can’t see ${item.kind === "notes" ? "them" : "it"} yet.${lists}`,
         link: only ? { href: seeIt(added[0]), label: "See it" } : undefined,
         // Lost on the way: it may have been undone. Asking again is safe, and brings the page up to date.
         undo: async () => {
@@ -90,8 +98,8 @@ export function AddButton({ item, classes, into, main = false }: { item: Library
       </button>
     );
   }
-  // From a class with a draft test, a test still asks where its questions go.
-  const asks = !into || (item.kind === "test" && into.cls.drafts.length > 0);
+  // From a class with a draft test, a test still asks where its questions go. A bone lab always says which list it will use.
+  const asks = !into || usesBoneList(item.id) || (item.kind === "test" && into.cls.drafts.length > 0);
   const go = () => {
     if (!into || asks) return setOpen(true);
     start(async () => {
@@ -133,6 +141,9 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
     return Object.fromEntries(classes.map((c) => [c.id, { on: ticked.includes(c.id), unit: (unitId === undefined ? guessUnit(c, item).unitId : unitId) ?? NONE, name: "", into: "" }]));
   });
   const { offered, ticked, tick, bring: wanted } = useBring(item);
+  const bony = usesBoneList(item.id);
+  const [bones, setBones] = useState<LibraryBones | null>(null);
+  const [tries, setTries] = useState(0);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -172,10 +183,12 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
     if (unnamed.length > 0) return setProblems(Object.fromEntries(unnamed.map((c) => [c.id, "Enter a name for the new unit."])));
     start(async () => {
       setError(null);
-      const r = await add(chosen.map((c) => (draftIn(c) ? { courseId: c.id, unitId: null, into: draftIn(c)!.id } : { courseId: c.id, unitId: [NONE, NEW].includes(unitOf(c)) ? null : unitOf(c), ...(rows[c.id].unit === NEW && { newUnit: rows[c.id].name }) })), bring);
+      const r = await add(chosen.map((c) => (draftIn(c) ? { courseId: c.id, unitId: null, into: draftIn(c)!.id } : { courseId: c.id, unitId: [NONE, NEW].includes(unitOf(c)) ? null : unitOf(c), ...(rows[c.id].unit === NEW && { newUnit: rows[c.id].name }), ...(bones?.picks.includes(c.id) && { boneList: bones.list }) })), bring, bones?.shown);
       if (!r.error && Object.keys(r.problems).length === 0) return onClose();
       setError(r.error);
       setProblems(r.problems);
+      // Someone may have picked a class's list meanwhile.
+      setTries((n) => n + 1);
       // What did go in isn't tried again.
       setRows((now) => Object.fromEntries(Object.entries(now).map(([k, v]) => [k, r.added.includes(k) ? { ...v, on: false } : v])));
     });
@@ -185,15 +198,15 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
     <PopUp
       title={`Add “${item.name}”`}
       onClose={onClose}
-      size="question"
+      size={bony ? "form" : "question"}
       testId="library-add-box"
       strip={
         <>
           <button type="button" className={secondaryButtonClass} onClick={onClose}>
             {full ? "Close" : "Cancel"}
           </button>
-          <button type="button" className={primaryButtonClass} onClick={submit} disabled={busy || chosen.length === 0} aria-busy={busy} data-testid="library-add-go">
-            {busy ? "Adding…" : chosen.length > 1 ? `Add${many} to ${chosen.length} classes` : chosen.length === 1 ? `Add${many}` : full ? (one ? "Already in this class" : "Already in all your classes") : "Choose a class"}
+          <button type="button" className={primaryButtonClass} onClick={submit} disabled={busy || chosen.length === 0 || (bony && !bones?.ready)} aria-busy={busy} data-testid="library-add-go">
+            {busy ? "Adding…" : chosen.length > 1 ? `Add${many} to ${chosen.length} classes` : chosen.length === 1 ? (bony && bones?.uses ? `Add with the ${bones.uses} list` : `Add${many}`) : full ? (one ? "Already in this class" : "Already in all your classes") : "Choose a class"}
           </button>
         </>
       }
@@ -279,6 +292,11 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
         })}
       </ul>
       {item.kind === "test" && chosen.length > 1 && <p className="border-t border-slate-300 pt-3 text-sm text-slate-700">Each class gets different questions, as far as they go.</p>}
+      {bony && chosen.length > 0 && (
+        <div className="mt-1 border-t-2 border-slate-300 pt-3">
+          <LibraryBoneStep labId={item.id} classes={classes} chosen={chosen.map((c) => c.id).join(" ")} tries={tries} onReady={setBones} />
+        </div>
+      )}
       {offered.length > 0 && !full && (
         <section aria-labelledby={`${id}-what`} className="mt-1 border-t-2 border-slate-300 pt-3" data-testid="library-what">
           <WhatToAddHeading id={`${id}-what`} on={1 + bring.length} of={1 + offered.length} />

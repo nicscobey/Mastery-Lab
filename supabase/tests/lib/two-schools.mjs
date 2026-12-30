@@ -22,6 +22,7 @@ export const rename = (id, name) => s.owner('update public.profiles set display_
 export const year = async () => (await s.owner('select private.current_school_year() as y'))[0].y;
 export const PDF = Buffer.from(`%PDF-1.4\n${' '.repeat(200)}`).toString('base64');
 export const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(100, 1)]).toString('base64');
+export const BONES = { list: 'essentials', add: ['ulna'], drop: [] };
 export const CHOICES = {
   late: null, late_fixed: false, comparison_on: true, comparison_fixed: false, after_close_on: false, after_close_fixed: false,
   games_on: true, games_fixed: false, observers_on: true, teachers_make_classes: false,
@@ -65,6 +66,26 @@ async function fill(school, admin, word) {
   const both = JSON.stringify({ handout: [p1, p2].sort(), answers: [] });
   await call(x.teacher, 'set_notes_periods($1, $2::uuid[], $2::uuid[], $3::uuid[], $4::jsonb)', [x.notes, [p1, p2], [p1], both]);
   await call(x.student, 'save_my_notes($1, $2::jsonb)', [x.notes, JSON.stringify([{ slide: x.slide, fills: [], written: `Mine ${word}` }])]);
+  // A quiz with an answer still to be graded, so its score so far shows, and one its student left and is waiting to get back into.
+  const quiz = async (name) => {
+    const id = await call(x.teacher, "create_test($1, null, $2, 'quiz')", [x.course.courseId, `${name} ${word}`]);
+    await call(x.teacher, "create_test_question($1, null, $2, array['Right', 'Wrong'], 1, null, 3)", [id, `Pick ${word}`]);
+    const written = await call(x.teacher, "create_test_spec_question($1, null, 'written', $2, $3::jsonb, null, 4)", [id, `Why ${word}`, JSON.stringify({ min: null, max: null, spell: true, looking: `Look ${word}` })]);
+    await call(x.teacher, 'publish_test($1)', [id]);
+    const given = await call(x.teacher, "assign_test($1, $2, now() - interval '1 hour', now() + interval '1 day', true, '{}', 'on_submit', false)", [id, x.course.periods[0].id]);
+    const page = crypto.randomUUID();
+    const { attempt_id: attempt } = await call(x.student, 'start_assessment_attempt($1, null, $2)', [given, page]);
+    await call(x.student, 'save_assessment_given_answer($1, $2, $3::jsonb, false)', [attempt, written, JSON.stringify({ text: `Because ${word}`, html: null })]);
+    return { id, given, attempt, page };
+  };
+  x.graded = await quiz('Quiz');
+  await call(x.student, 'submit_assessment_attempt($1)', [x.graded.attempt]);
+  x.locked = await quiz('Left');
+  for (const [kind, detail] of [['left', { reason: 'tab_hidden' }], ['returned', {}]]) await call(x.student, 'record_assessment_event($1, $2, now(), $3::jsonb)', [x.locked.attempt, kind, JSON.stringify(detail)]);
+  // A bone lab, with this class's own list.
+  await call(x.teacher, 'save_bone_list($1, $2::jsonb)', [x.course.courseId, JSON.stringify(BONES)]);
+  const bones = (await s.as(x.teacher, "select public.add_lab_activity($1, null, 'dissection-skull-bones') as id", [x.course.courseId]))[0].id;
+  x.bones = (await s.as(x.teacher, "select public.create_lab_assignment($1, $2, now() - interval '1 hour', now() + interval '1 day', true) as id", [bones, x.course.periods[0].id]))[0].id;
   // Attendance and conduct, one report from outside class.
   await s.owner("insert into public.student_records (student_id, source, through) values ($1, 'made_up', current_date)", [x.student]);
   x.away = (await s.owner("insert into public.attendance_records (student_id, class_id, on_date, kind, excused, reason) values ($1, $2, current_date - 2, 'absent', true, $3) returning id", [x.student, x.course.periods[0].id, `Ill ${word}`]))[0].id;
@@ -130,7 +151,9 @@ async function idsOf(x) {
   ids.set('course', x.course.courseId).set('old course', x.old.courseId).set('period', x.course.periods[0].id).set('teacher', x.teacher).set('student', x.student)
     .set('lesson', x.lesson).set('lesson attempt', x.attempt).set('observer', x.observer).set('admin', x.admin).set('review', x.review).set('assignment', x.assignment).set('school', x.school)
     .set('jar', x.jar).set('proof', x.proof).set('absence', x.away).set('report', x.conduct).set('invited line', x.line)
-    .set('notes', x.notes).set('slide', x.slide).set('notes video', x.video);
+    .set('notes', x.notes).set('slide', x.slide).set('notes video', x.video)
+    .set('quiz', x.graded.id).set('quiz given', x.graded.given).set('quiz attempt', x.graded.attempt)
+    .set('quiz left', x.locked.id).set('quiz left, given', x.locked.given).set('quiz left, attempt', x.locked.attempt).set('bone lab', x.bones);
   return ids;
 }
 

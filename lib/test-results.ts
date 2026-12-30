@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 import { testLast, testStudentIds } from "@/lib/test-students-data";
 import { checkNumber, numberKeySummary, showNumber, type NumberSpec, type OffPart } from "@/lib/number-answer";
 import { loadNumberSpecs } from "@/lib/question-bank";
+import { toWaiting, type Waiting } from "@/lib/score-so-far";
 import { hiddenByReload } from "@/lib/test-live";
 import type { AnswerPage } from "@/lib/answer-files";
 import { answerPagesOf } from "@/lib/answer-files-data";
@@ -76,6 +77,8 @@ export type ResultRow = {
   policyOn: boolean;
   /** Points earned back by practicing, already in the score. */
   earnedBack: number;
+  /** Still being graded: the points so far, and what's left. */
+  waiting: Waiting | null;
 };
 
 export type ItemRow = {
@@ -172,7 +175,7 @@ export async function getTestResults(content: ClassWork, testId: string, periodI
   await io();
   // `supabase` leaves the Test student out (the statistics); `all` also lists it, last.
   const [supabase, all] = await Promise.all([createClient(), createClient({ showTestStudent: true })]);
-  const [testIds, aa, allCells, itemStats, skillStats, own, settings, locks, seen, everyAttempt, missedStats] = await Promise.all([
+  const [testIds, aa, allCells, itemStats, skillStats, own, settings, locks, seen, everyAttempt, missedStats, waitingRows] = await Promise.all([
     testStudentIds(supabase),
     supabase.from("assessment_assignments").select("results_release, results_released_at, results_hidden_at, closes_at, attempt_counts, show_answers").eq("id", placed.id).maybeSingle(),
     all
@@ -196,6 +199,7 @@ export async function getTestResults(content: ClassWork, testId: string, periodI
       .eq("assignment_id", placed.id)
       .order("attempt_number"),
     supabase.rpc("assessment_missed_stats", { p_assignment_id: placed.id }),
+    all.rpc("test_scores_so_far", { p_assessment_id: testId }),
   ]);
   if (aa.error || !aa.data || allCells.error || itemStats.error || skillStats.error || own.error || settings.error || locks.error || seen.error || everyAttempt.error) {
     throw new Error("Could not load the results.");
@@ -234,6 +238,7 @@ export async function getTestResults(content: ClassWork, testId: string, periodI
 
   // The results still show if this can't be read.
   const stats = missedStats.error ? null : (missedStats.data as MissedStats | null);
+  const waitingFor = new Map((waitingRows.error ? [] : toWaiting(waitingRows.data)).filter((w) => w.assignmentId === placed.id).map((w) => [w.studentId, w]));
   const statFor = new Map((stats?.skills ?? []).map((s) => [s.id, s]));
   const backFor = new Map((stats?.students ?? []).map((s) => [s.id, Number(s.back)]));
 
@@ -289,6 +294,7 @@ export async function getTestResults(content: ClassWork, testId: string, periodI
         lateWaived: Boolean(c.late_waived),
         policyOn: Boolean(c.policy_on),
         earnedBack: backFor.get(c.student_id as string) ?? 0,
+        waiting: waitingFor.get(c.student_id as string) ?? null,
       };
     })
     .sort((a, b) => testLast(a, b) || Number(a.removed) - Number(b.removed) || a.name.localeCompare(b.name));
@@ -451,6 +457,8 @@ export type PaperView = {
     choiceId: string | null;
     correctChoiceId: string | null;
     flagged: boolean;
+    /** This answer arrived after they were locked out, held up by the connection. */
+    late: boolean;
     /** A number question: what was typed, the grade's verdict and the part that was off (once graded), and its key. */
     answerType: AnswerType;
     /** A question the teacher grades: what it asked, what they gave, whether it waits, and the comment. */
@@ -586,6 +594,13 @@ export async function getTestPaper(content: ClassWork, testId: string, attemptId
   const promptHtml = new Map((prompts.data ?? []).map((q) => [q.id as string, (q.prompt_html as string | null) ?? null]));
   const choiceHtml = new Map((choices.data ?? []).map((c) => [c.id as string, (c.body_html as string | null) ?? null]));
   const key = new Map((keys.data ?? []).map((k) => [k.question_id as string, k.correct_choice_id as string]));
+  // The last word on each answer: did it come in after the lock?
+  const lateAnswers = new Map(
+    (events.data ?? []).filter((e) => e.kind === "answered").map((e) => {
+      const d = (e.detail ?? {}) as { question_id?: string; held_up?: boolean };
+      return [d.question_id, d.held_up === true] as const;
+    }),
+  );
   const answer = new Map((answers.data ?? []).map((a) => [a.question_id as string, a]));
   const pictured = (items.data ?? [])
     .filter((i) => hasPictures(prompt.get(i.question_id as string)) || typeOf.get(i.question_id as string) === "click" || (i.choice_order as string[]).some((id) => hasPictures(choice.get(id))))
@@ -645,6 +660,7 @@ export async function getTestPaper(content: ClassWork, testId: string, attemptId
         choiceId: (a?.choice_id as string | null | undefined) ?? null,
         correctChoiceId: key.get(i.question_id as string) ?? null,
         flagged: Boolean(a?.flagged),
+        late: lateAnswers.get(i.question_id as string) ?? false,
         questionId: i.question_id as string,
         answerType: typeOf.get(i.question_id as string) ?? "choice",
         ...(isGraded(typeOf.get(i.question_id as string))

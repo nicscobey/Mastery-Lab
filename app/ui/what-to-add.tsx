@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 // Picking what goes along: a check always means "will be added", and every row
 // says so in words, not by its color alone (docs/library-design.md §4).
 
@@ -22,16 +24,16 @@ export function WhatToAddHeading({ id, title = "What to add", on, of }: { id?: s
   );
 }
 
-/** One thing to add or leave out. `onChange` left out: it always goes. `already`: it's there, so it can't go again. */
-export function WhatToAddRow({ name, about, on, onChange, already }: { name: string; about?: string; on: boolean; onChange?: (on: boolean) => void; already?: string }) {
+/** One thing to add or leave out. `onChange` left out: it always goes. `already`: it's there, so it can't go again. `says`: another pair of words for checked and not (a bone list's names). `small`: one of many. */
+export function WhatToAddRow({ name, about, on, onChange, already, says, small = false }: { name: ReactNode; about?: string; on: boolean; onChange?: (on: boolean) => void; already?: string; says?: [on: string, off: string]; small?: boolean }) {
   const goes = on && !already;
   return (
-    <label className="flex items-start gap-3 py-2.5" data-testid="what-to-add-row" data-on={goes}>
+    <label className={`flex items-start gap-3 ${small ? "min-h-9 py-1" : "py-2.5"}`} data-testid="what-to-add-row" data-on={goes}>
       <input type="checkbox" checked={goes} disabled={!onChange || Boolean(already)} onChange={(e) => onChange?.(e.target.checked)} className="mt-0.5 size-5 shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-baseline justify-between gap-x-3">
           <span className={goes ? "font-semibold text-navy" : "text-slate-600"}>{name}</span>
-          <span className={`text-sm ${goes ? "font-semibold text-slate-900" : "text-slate-600"}`}>{already ?? words(on)}</span>
+          <span className={`text-sm ${goes ? "font-semibold text-slate-900" : "text-slate-600"}`}>{already ?? (says ? says[on ? 0 : 1] : words(on))}</span>
         </span>
         {about && <span className="block text-sm text-slate-600">{about}</span>}
       </span>

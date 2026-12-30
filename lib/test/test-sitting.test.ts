@@ -6,15 +6,19 @@ import {
   countsSentence,
   doneHeading,
   formatClock,
+  heardTime,
   lateStartNote,
   myMinutes,
+  newerNews,
   paperCounts,
   releaseSentence,
   remainingMs,
   savesFailing,
+  serverSaysTimeUp,
   sittingLeftMs,
   submitConfirmText,
   timeWarning,
+  woke,
 } from "../test-sitting";
 
 test("the timer follows the server's clock, whatever the browser's says", () => {
@@ -24,6 +28,54 @@ test("the timer follows the server's clock, whatever the browser's says", () => 
   assert.equal(offset, 90_000);
   assert.equal(remainingMs("2026-12-09T10:31:30Z", browserNow, offset), 30 * 60_000);
   assert.equal(remainingMs("2026-12-09T10:31:30Z", browserNow + 31 * 60_000, offset), 0);
+});
+
+test("the time left comes from the quickest reply, unless the page's clock stood still", () => {
+  const server = Date.parse("2026-12-09T10:00:00Z");
+  // The server reads its time `on` ms after it's asked; this page's clock is at 0 then.
+  const heard = (was: Parameters<typeof heardTime>[0], asked: number, on: number, took: number, behind = 0) =>
+    heardTime(was, new Date(server + behind + asked + on).toISOString(), asked, asked + took);
+  const quick = heard(null, 0, 50, 100);
+  assert.equal(quick.offset, server);
+  // 18 seconds on the way back, or on the way there.
+  assert.equal(heard(quick, 20_000, 50, 18_000), quick);
+  assert.equal(heard(quick, 20_000, 17_950, 18_000), quick);
+  // A quicker one is better.
+  assert.equal(heard(heard(null, 0, 50, 18_000), 20_000, 50, 100).offset, server);
+  // Asleep for a minute, unnoticed: even a slow reply shows it.
+  assert.equal(heard(quick, 20_000, 9_000, 18_000, 60_000).offset, server + 60_000);
+});
+
+test("a held-up reply doesn't undo a pause or being let back in", () => {
+  const said = (at: number, paused = false, locked = false) => ({ at, paused, locked });
+  assert.deepEqual(newerNews(said(20_000, true), said(5_000)), { news: false, ask: false });
+  assert.deepEqual(newerNews(said(20_000), said(5_000, false, true)), { news: false, ask: false });
+  assert.deepEqual(newerNews(said(20_000, true), said(40_000)), { news: true, ask: false });
+  // They may have crossed in the server.
+  assert.deepEqual(newerNews(said(20_000, true), said(20_500)), { news: true, ask: true });
+  assert.deepEqual(newerNews(said(20_500), said(20_000, true)), { news: false, ask: true });
+  assert.deepEqual(newerNews(said(20_000, true), said(20_500, true)), { news: true, ask: false });
+});
+
+test("the computer slept, or its clock was set: ask the server again", () => {
+  const before = { steady: 10_000, computer: 1_000_000 };
+  const after = (steady: number, computer: number) => woke(before, { steady: before.steady + steady, computer: before.computer + computer });
+  assert.equal(after(500, 500), false);
+  assert.equal(after(1_900, 1_900), false);
+  // Asleep for an hour: one clock stood still, or both went on.
+  assert.equal(after(500, 3_600_000), true);
+  assert.equal(after(3_600_000, 3_600_000), true);
+  // Set two hours forward, or back.
+  assert.equal(after(500, 7_200_500), true);
+  assert.equal(after(500, -7_199_500), true);
+});
+
+test("only the server says the time is up", () => {
+  const at = { status: "in_progress", server_now: "2026-12-10T10:20:00Z", deadline_at: "2026-12-10T10:30:00Z", paused_at: null };
+  assert.equal(serverSaysTimeUp(at), false);
+  assert.equal(serverSaysTimeUp({ ...at, server_now: at.deadline_at }), true);
+  assert.equal(serverSaysTimeUp({ ...at, server_now: "2026-12-10T10:31:00Z", paused_at: "2026-12-10T10:25:00Z" }), false);
+  assert.equal(serverSaysTimeUp({ ...at, status: "submitted_by_timer" }), true);
 });
 
 test("clock text and warnings at 5 and 1 minute", () => {

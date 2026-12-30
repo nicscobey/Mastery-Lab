@@ -224,6 +224,9 @@ The look since Dec 2026 ("look 38"). Colors and shared shapes live in
 - **A phone held sideways** gets one slim bar, and the page's list behind a
   button. Nothing locks the way a phone is held.
 - **Printing** is black on white. The 3D labs keep their own scene colors.
+- **A bar that stays put gets the shared soft shadow** while the page is under it, and only then:
+  put `<OverPage />` (`app/ui/over-page.tsx`) last inside the bar. Don't draw another.
+- **A switch has a soft line between two choices that aren't picked.** The shared `.segments` does it.
 
 ---
 

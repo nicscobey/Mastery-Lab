@@ -3102,6 +3102,35 @@ as $$
                          order by rm.id limit 1), 'infinity'::timestamptz) >= la.opens_at);
 $$;
 
+-- As 20271214235000, for the school they're in now.
+create or replace function public.students_waiting_to_get_in()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.require_role('teacher');
+  return jsonb_build_object('server_now', now(), 'students', coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'attempt_id', at.id, 'name', p.display_name, 'assessment_id', t.id, 'title', t.title, 'kind', t.kind, 'course_id', c.course_id,
+             'reason', at.locked_reason, 'left_at', at.locked_from, 'back_at', at.back_at,
+             'deadline_at', at.deadline_at, 'paused_at', at.paused_at) order by t.title, t.id, at.back_at, at.id)
+      from public.assessment_attempts at
+      join public.assessment_assignments aa on aa.id = at.assignment_id and aa.archived_at is null
+      join public.assessments t on t.id = aa.assessment_id
+      join public.classes c on c.id = at.class_id
+      join public.class_enrollments e on e.class_id = at.class_id and e.student_id = at.student_id and e.status = 'active'
+      join public.profiles p on p.id = at.student_id
+     where at.locked_at is not null and at.back_at is not null and at.status = 'in_progress'
+       and (at.paused_at is not null or at.deadline_at > now())
+       and private.may_see_class(at.class_id)
+       and at.class_id <> all ((select private.classes_aside())::uuid[])
+       and not private.is_test_student(at.student_id)), '[]'::jsonb));
+end;
+$$;
+
 create or replace function public.work_to_grade()
  RETURNS TABLE(course_id uuid, class_id uuid, period text, course_name text, hand_in_id uuid, assessment_id uuid, activity_id uuid, title text, waiting integer, late integer, again integer, oldest_at timestamp with time zone, handed_in_at timestamp with time zone[])
  LANGUAGE plpgsql

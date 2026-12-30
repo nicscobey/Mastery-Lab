@@ -1,5 +1,9 @@
 # Waiting for you
 
+- **Three bone lists for the bone labs** (`claude/anatomy-bone-levels`, not live):
+  look at the drawing of adding one lab by itself, and check the new bones'
+  facts. See `anatomy-bone-levels.md`.
+
 Each has a recommended answer in the place named.
 
 1. **Hard cards count toward Proficient, before it's switched on:**
@@ -38,6 +42,22 @@ Branch `claude/many-schools`. Review and hand test: `docs/review/many-schools.md
 - For today's school nothing changes, except "Your school" in Admin.
 - **Needs your yes to go live** (Dec 25: "not yet"). No school is added or invited by it.
 
+# Does Find lose what you type? (Dec 29, 2026): tests only
+
+Branch `claude/find-keeps-words`, on `claude/scroll-shadow`. No: one test was steadied and one added; the app is
+the same. `docs/review/find-keeps-words.md`.
+
+# One shadow for bars that stay put, and a soft line in switches (Dec 29, 2026): not live
+
+Branch `claude/scroll-shadow`, on release 9. The editors' scroll shadow, now under every bar that stays
+at the top. No migration. Review and hand test: `docs/review/scroll-shadow.md`.
+
+# The score so far, while a test is being graded (Dec 29, 2026): not live
+
+Branch `claude/score-so-far`, on `claude/release-after-next`. When a test has questions the teacher grades,
+students see their points on the others, outside the class grade. Review and hand test:
+`docs/review/score-so-far.md`. Migration `20271214235500_mastery_lab_score_so_far.sql`.
+
 # Test alerts that pop up, and links in Key dates (Dec 28, 2026): not live
 
 Branch `claude/key-date-links`, on `claude/evening-day-test`. Review and hand test:
@@ -51,6 +71,14 @@ Branch `claude/tabs-meet-the-line`, on `claude/release-after-next` (`00946ce9`).
 - No gray strip under a class's tabs. An editor's tabs get an edge and a soft shadow once the page
   is under them; at the top they look as before.
 - In Safari on a phone, a class's menu opens the page that's pressed (it ignored the press).
+
+# Leaving a quiz or test locks the student out (Dec 28, 2026): not live
+
+Branch `claude/leaving-a-test`, on release 8 (`00946ce9`), for release 9: joined with the score so far in
+`claude/release-9`. Review and hand test:
+`docs/review/leaving-a-test.md`. One migration, December 14, 2027, 23:50.
+
+- The questions go until a teacher lets the student back in; one 5-second return; on by default.
 
 # Three small fixes from the check of release 7 (Dec 28, 2026): not live
 

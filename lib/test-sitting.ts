@@ -69,13 +69,53 @@ export type AttemptState = {
   paused_seconds?: number;
   attempt_number?: number;
   attempts_allowed?: number;
+  /** Leaving locks them out until a teacher lets them back in (never a practice retake). */
+  lock_on_leave?: boolean;
+  /** Locked out since then: there's no paper, and nothing saves. */
+  locked_at?: string | null;
+  /** The one 5-second return is used up. */
+  slip_used?: boolean;
+  /** How many questions there are and how many are answered, for the page that has no paper. */
+  questions?: number;
+  answered?: number;
 };
 
+/** The one time an attempt may come back by itself: from a pop-up, or full screen closing. */
+export const SLIP_MS = 5000;
+/** Leaving that may only be a slip: the page is still on screen. */
+export const isSlip = (reason: string) => reason === "window_blur" || reason === "fullscreen_exit";
+
 /**
- * How far the browser's clock is behind the server's (ms to add to
- * Date.now()), from a server time read at `receivedAt` (browser ms).
+ * How far the browser's clock is behind the server's, from a server time read
+ * at `receivedAt`. The page counts with performance.now(), which setting the
+ * computer's clock doesn't move.
  */
 export const clockOffset = (serverNow: string, receivedAt: number) => Date.parse(serverNow) - receivedAt;
+
+/** The server's time is performance.now() plus `offset`, to within `within` milliseconds. */
+export type ServerClock = { offset: number; within: number };
+/**
+ * A server time that was read somewhere between asking and the reply. The
+ * quickest reply says it best, so a slow one doesn't replace it, unless the
+ * two can't both be right: then this page's clock stood still meanwhile.
+ */
+export function heardTime(was: ServerClock | null, serverNow: string, asked: number, received: number): ServerClock {
+  const next = { offset: clockOffset(serverNow, (asked + received) / 2), within: (received - asked) / 2 };
+  if (!was || next.within <= was.within) return next;
+  return Math.abs(next.offset - was.offset) > next.within + was.within + 100 ? next : was;
+}
+
+/** What the server said about the sitting, and when by its own clock. */
+export type SittingNews = { at: number; paused: boolean; locked: boolean };
+/**
+ * Whether what's just been heard is newer than what was: a reply held up by
+ * the connection doesn't undo a pause, or being let back in. Two that disagree
+ * within 3 seconds may have crossed in the server: ask again.
+ */
+export function newerNews(was: SittingNews, next: SittingNews): { news: boolean; ask: boolean } {
+  const disagree = was.paused !== next.paused || was.locked !== next.locked;
+  return { news: next.at >= was.at, ask: disagree && Math.abs(next.at - was.at) < 3000 };
+}
 
 /** Milliseconds left, by the server's clock (never below 0). */
 export const remainingMs = (deadlineAt: string, browserNow: number, offset: number) =>
@@ -90,6 +130,21 @@ export function sittingLeftMs(deadlineAt: string, pausedAt: string | null, brows
   if (pausedAt) return Math.max(0, Date.parse(deadlineAt) - Date.parse(pausedAt));
   return remainingMs(deadlineAt, browserNow, offset);
 }
+
+type Clocks = { steady: number; computer: number };
+/**
+ * Between two looks half a second apart, the computer slept (one of the two
+ * clocks stands still meanwhile), the page was held up, or the computer's
+ * clock was set: ask the server for the time again.
+ */
+export const woke = (before: Clocks, now: Clocks) => {
+  const steady = now.steady - before.steady, computer = now.computer - before.computer;
+  return steady < 0 || steady > 5000 || Math.abs(computer - steady) > 2000;
+};
+
+/** Only the server says a sitting's time is up. */
+export const serverSaysTimeUp = (r: { status: string; server_now: string; deadline_at: string; paused_at?: string | null }) =>
+  r.status !== "in_progress" || (!r.paused_at && Date.parse(r.server_now) >= Date.parse(r.deadline_at));
 
 /** With more than one attempt: which one counts. */
 export const countsSentence = (counts: "highest" | "latest" | "average") =>
@@ -174,9 +229,19 @@ export function lateStartNote(
 /** Before every answer the teacher grades has its points. */
 export const BEING_GRADED = "Your teacher still has some of your answers to grade. You'll see your score after that.";
 
+/** How many of a paper's questions the teacher grades. */
+export type HandGraded = "none" | "some" | "all";
+export const handGradedOf = (hand: number, other: number): HandGraded => (hand === 0 ? "none" : other === 0 ? "all" : "some");
+
 /** When the student will see their score, for the start page. */
-export function releaseSentence(rule: "after_close" | "on_submit" | "manual"): string {
+export function releaseSentence(rule: "after_close" | "on_submit" | "manual", hand: HandGraded = "none"): string {
+  if (rule === "on_submit" && hand === "some") return "You'll see a score so far right after you submit, and your final score when your teacher has graded the rest.";
+  if (rule === "on_submit" && hand === "all") return "You'll see your score when your teacher has graded it.";
   if (rule === "on_submit") return "You'll see your score right after you submit.";
+  // Scores that show before the grading is done are a score so far, whenever they show.
+  if (rule === "manual" && hand === "some") return "When your teacher releases the scores, you'll see a score so far until they have graded the rest, and then your final score.";
+  if (rule === "after_close" && hand === "some") return "You'll see a score so far after the window closes, and your final score when your teacher has graded the rest.";
+  if (rule === "after_close" && hand === "all") return "You'll see your score after the window closes and your teacher has graded it.";
   if (rule === "manual") return "You'll see your score when your teacher releases it.";
   return "You'll see your score after the window closes.";
 }

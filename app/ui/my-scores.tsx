@@ -7,6 +7,7 @@ import { KindIcon } from "@/app/ui/kind-tag";
 import { LocalTime } from "@/app/ui/local-time";
 import type { GradeWords } from "@/app/ui/my-grades";
 import { ScoreComparison } from "@/app/ui/score-comparison";
+import { ScoreSoFar } from "@/app/ui/score-so-far";
 import { ScoreMissed } from "@/app/ui/score-missed";
 import { ScoreRubric } from "@/app/ui/score-rubric";
 import { gradeText, itemGrade, itemWords, type ClassGradeItem } from "@/lib/class-grade";
@@ -146,7 +147,7 @@ function Row({
   const grade = itemGrade(i);
   const late = i.status === "late" || i.status === "late_score_pending" || i.lateDeduction > 0;
   const earned = grade === null ? null : points((grade * i.points) / 100);
-  const sub = i.points <= 0 || i.status === "excused" ? null : earned !== null ? `${earned} of ${points(i.points)}` : `${points(i.points)} point${i.points === 1 ? "" : "s"}`;
+  const sub = i.soFar ? `${points(i.soFar.earned)} of ${points(i.soFar.possible)} so far` : i.points <= 0 || i.status === "excused" ? null : earned !== null ? `${earned} of ${points(i.points)}` : `${points(i.points)} point${i.points === 1 ? "" : "s"}`;
   const asInput = trying && !g.closed && canCount(g, i);
   return (
     <li data-testid="grade-item">
@@ -237,6 +238,8 @@ function whyText(i: ClassGradeItem, g: StudentClassGrade, w: GradeWords): string
         ? `${w.You} can still hand this in. ${w.observed ? "The" : "Your"} teacher decides what it earns.`
         : `${w.You} can still hand this in, for ${t.most < 100 ? `up to ${gradeText(t.most)} of the points` : "full points"}.`;
     case "waiting":
+      // The score so far says it.
+      if (i.soFar) return null;
       return i.status === "score_hidden"
         ? `This isn’t in ${w.your} grade until ${w.observed ? "the" : "your"} teacher shares the score.`
         : `${w.observed ? "The" : "Your"} teacher hasn’t scored this yet. It isn’t in ${w.your} grade until then.`;
@@ -273,6 +276,7 @@ function Details({
   const kind = i.kind === "test" ? (i.testKind ?? "test") : KIND[isLesson(i.labId) ? "lesson" : i.kind];
   return (
     <>
+      {i.soFar && <ScoreSoFar s={i.soFar} your={w.your} heading="h4" />}
       {why && <p className="text-slate-900">{why}</p>}
       {g.comparisons && groupOf(i) === "scored" && grade !== null && (
         <ScoreComparison courseId={courseId} activityId={i.activityId} studentId={studentId} score={grade} who={w.You} whose={w.your} hidden={hidden} setHidden={setHidden} />

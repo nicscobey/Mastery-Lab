@@ -15,7 +15,8 @@ import type { TeacherVideo, VideoPeriodRow, VideoStudentRow } from "@/lib/video-
 import { setVideoStudentExcused, setVideoStudentExtraTries } from "@/lib/video-question-actions";
 import { showNumber } from "@/lib/number-answer";
 import { plainText } from "@/lib/question-pictures";
-import { byTime, isScored, pointsText, scoreText, type TeacherQuestion } from "@/lib/video-questions";
+import { gradeText } from "@/lib/class-grade";
+import { byTime, isScored, scoreText, type TeacherQuestion } from "@/lib/video-questions";
 import {
   heatStrip,
   notStartedNearDue,
@@ -477,7 +478,7 @@ function StudentDetail({
       </div>
       )}
       {student.lateDeduction > 0 && !student.lateWaived && (
-        <p className="text-xs text-slate-600">Late: {pointsText(student.lateDeduction)} points off by the class&rsquo;s late policy.</p>
+        <p className="text-xs text-slate-600">Late: {gradeText(student.lateDeduction)} off by the class&rsquo;s late policy.</p>
       )}
       {error && (
         <p role="alert" className="text-sm text-red-700">

@@ -68,7 +68,7 @@ test("policyExamples, labels and the state from late_policy_of", () => {
     "An assessment at 90% handed in two days late: 70%.",
     "Practice at 80% by Due, 100% two days late: 96% (only the late part loses points).",
   ]);
-  assert.equal(deductionLabel(20), "Late −20");
+  assert.equal(deductionLabel(20), "Late −20%");
   assert.equal(deductionLabel(0), null);
   assert.equal(deductionLabel(null), null);
   assert.equal(applyLabel(14), "Apply to 14 grades");

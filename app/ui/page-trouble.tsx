@@ -4,6 +4,7 @@ import Link from "next/link";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { openHelp, useHasHelp } from "@/app/ui/help/open-help";
 import { PageTop } from "@/app/ui/page-top";
+import { UnlockMac } from "@/app/ui/test-lock";
 
 /**
  * What a page shows when it can't be drawn, or a change on it failed in a way
@@ -13,6 +14,7 @@ export function PageTrouble({ retry, back }: { retry: () => void; back: { href: 
   const hasHelp = useHasHelp();
   return (
     <main className="mx-auto max-w-xl px-4 pb-16 sm:px-6" role="alert" data-testid="page-trouble">
+      <UnlockMac />
       <PageTop>
         <h1 className="page-title">This page didn&rsquo;t load</h1>
       </PageTop>

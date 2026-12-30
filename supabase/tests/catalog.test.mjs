@@ -15,7 +15,7 @@ const RPCS = [
   'extend_deadline', 'extend_student_deadline', 'finalize_assignment', 'get_assessment_live', 'get_assessment_result',
   'get_attempt', 'get_lab_attempt', 'hand_in_lab_attempt', 'hide_past_due_items', 'join_class', 'make_calendar_feed',
   'merge_courses', 'move_activity', 'move_skill', 'move_student_period', 'my_calendar_feed', 'my_new_results', 'my_no_school_days', 'my_test_skills',
-  'next_card', 'override_grade', 'override_test_score', 'pause_student', 'publish_review', 'publish_test',
+  'next_card', 'override_grade', 'override_test_score', 'pause_student', 'publish_review', 'open_assessment_attempt', 'assessment_page_asked', 'let_students_back_in', 'students_waiting_to_get_in', 'publish_test',
   'reactivate_question', 'record_assessment_event', 'record_connection_lost', 'record_lab_score',
   'record_practice_event', 'redeem_teacher_invite', 'release_held_question', 'release_test_results',
   'remove_assignment_objective', 'remove_lab_activity', 'remove_student', 'remove_test', 'rename_unit',
@@ -193,6 +193,8 @@ const RPCS = [
   'save_class_post', 'stop_class_post', 'delete_class_post', 'teacher_class_posts', 'class_post_unseen', 'my_class_news', 'see_class_posts',
   'unsee_class_post', 'family_class_news', 'read_all_news', 'open_news', 'save_news_choices', 'set_show_seen', 'dismiss_student_from_home',
   'dismiss_from_home', 'put_back_on_home', 'teacher_day', 'teacher_dated_work', 'teacher_news_events', 'my_scores',
+  // The score so far, while answers are being graded (docs/review/score-so-far.md).
+  'my_score_news', 'test_scores_so_far', 'my_test_hand_graded',
   // The Grades page: the student's, a linked observer's, and how the class did on a score.
   'mark_grades_seen', 'my_grades_page', 'my_score_comparison', 'observer_class_grades', 'observer_grades_page', 'observer_score_comparison',
   'observer_missed_skills', 'observer_missed_work',
@@ -214,6 +216,8 @@ const RPCS = [
   'make_observer_invitations', 'make_observer_sign_in_link', 'observer_invitation_info', 'observer_new_scores', 'observer_sign_in_link_name', 'observer_work',
   'office_observers', 'office_staff_list', 'office_students', 'prove_my_email', 'remake_observer_invitation', 'remove_office_staff',
   'save_school_office', 'school_office_contact', 'set_invited_student', 'set_observer_student', 'student_observers', 'use_observer_sign_in_link',
+  // A class's bone list for the bone labs (docs/labs/dissection-lab.md).
+  'class_bone_list', 'lab_bone_list', 'save_bone_list',
   // Admin › People (docs/admin-pages-design.md). check_sign_in runs before every request.
   'admin_people', 'admin_person', 'admin_set_sign_in', 'admin_sign_out_everywhere', 'admin_rename_person', 'admin_change_email', 'admin_set_admin',
   'check_sign_in',
@@ -414,7 +418,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 637 RPCs, 77 RLS helpers and 19 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 647 RPCs, 77 RLS helpers and 19 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

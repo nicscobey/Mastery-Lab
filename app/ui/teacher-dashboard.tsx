@@ -21,7 +21,9 @@ import { getMovedClasses } from "@/lib/admin-classes-data";
 import { andList, postClasses, type TeacherPost } from "@/lib/class-news";
 import { getTeacherPosts } from "@/lib/class-news-data";
 import { getTeacherSetup, type TeacherSetup } from "@/lib/dashboard";
-import { HOME_LIMITS, comingUp } from "@/lib/home-items";
+import { HomeWaiting } from "@/app/ui/waiting-to-get-in";
+import { getWaiting } from "@/lib/waiting";
+import { HOME_LIMITS, comingUp, isLive } from "@/lib/home-items";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { NEEDS_GRADING, classNewsPath, classMaterialsPath, editClassNewsPath, newClassNewsPath, newPracticePath } from "@/lib/paths";
@@ -33,7 +35,7 @@ import { getCompletedTutorials } from "@/lib/tutorials";
 // today, then what's waiting for them. Each group shows a few and "See all".
 // Rendered inside Home's <Suspense> boundary.
 export async function TeacherDashboard({ userId, displayName, note }: { userId: string; displayName: string; note?: React.ReactNode }) {
-  const [setup, tutorials, day, work, toGrade, grading, attention, news, reported, moved] = await Promise.all([
+  const [setup, tutorials, day, work, toGrade, grading, attention, news, reported, moved, waiting] = await Promise.all([
     getTeacherSetup(userId),
     getCompletedTutorials(),
     getTeacherDay(),
@@ -44,6 +46,7 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
     getTeacherPosts(),
     getReportedQuestions(),
     getMovedClasses(),
+    getWaiting(),
   ]);
   const showTour = !tutorials.has("teacher_home");
   // Practice and skills are made inside a class: with one class, go straight there.
@@ -79,6 +82,7 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
         </div>
       </PageTop>
 
+      {waiting && <HomeWaiting initial={waiting} watch={work.some((w) => isLive(w, now))} />}
       {note}
       <MovedToYou moves={moved} waiting={toGrade && waitingBy(toGrade, "courseId")} />
       <NewClasses userId={userId} />

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CloseIcon } from "@/app/ui/pop-up";
+import { OverPage } from "@/app/ui/over-page";
 import { HELP_MOST, QUESTION_NOTE_MOST, browserText } from "@/lib/help";
 import { questionTeacher, reportQuestion, sendHelp, type HelpWork } from "@/lib/help-actions";
 
@@ -120,6 +121,7 @@ export function QuestionHelp({
             id={id}
             aria-label="Help"
             data-testid="question-help"
+            data-own-panel=""
             className="panel paper fixed top-16 right-3 left-3 z-[105] max-h-[calc(100dvh-5rem)] overflow-y-auto shadow-xl select-text sm:left-auto sm:w-[350px] sideways:top-2 sideways:max-h-[calc(100dvh-1rem)]"
             // Their own words are theirs to copy and move, and none of it is reported.
             onCopy={(e) => e.stopPropagation()}
@@ -139,6 +141,7 @@ export function QuestionHelp({
               <button type="button" aria-label="Close Help" className="pop-up-close" onClick={close}>
                 <CloseIcon />
               </button>
+              <OverPage />
             </header>
             {sent ? (
               <div className="px-4 py-4 text-sm">

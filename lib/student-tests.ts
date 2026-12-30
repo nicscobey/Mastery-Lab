@@ -1,23 +1,24 @@
 import { isGraded } from "@/lib/graded-answers";
 import { isPlaced, type PlacedMarks } from "@/lib/placed-answers";
 import { toAnswerType, type AnswerType } from "@/lib/question-types";
-import { resultPassages, withPaperPassages, type ShownPassage } from "@/lib/passages";
+import { resultPassages, type ShownPassage } from "@/lib/passages";
 import { io } from "next/cache";
 import type { BlankLayout } from "@/lib/blanks-answer";
 import type { PictureMap } from "@/lib/question-pictures";
-import { resultPictures, withPaperPictures } from "@/lib/question-pictures-data";
+import { resultPictures } from "@/lib/question-pictures-data";
 import { isUuid } from "@/lib/classes";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { plainToRichText } from "@/lib/rich-text";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
 import { readRubric, type Rubric } from "@/lib/rubric";
+import { toFinished, toScoreParts, toSoFar, type FinishedAttempt, type ScoreParts, type SoFar } from "@/lib/score-so-far";
+import type { HandGraded } from "@/lib/test-sitting";
 import { createClient } from "@/lib/supabase/server";
 import { filesFor } from "@/lib/content-files-data";
 import { resourcesBeside, type LinkedResource } from "@/lib/resources-data";
 import type { FileMap } from "@/lib/rich-render";
 import type { ReleaseRule, TestKind } from "@/lib/test-rules";
 import type { OffPart, ShownAnswer } from "@/lib/number-answer";
-import type { AttemptState } from "@/lib/test-sitting";
 
 // The signed-in student's tests (docs/redesign-phase-8-plan.md, 8a), from the
 // my_tests view (their active periods only; scores only once released). Call
@@ -135,6 +136,13 @@ export async function getMyTest(periodTestId: string): Promise<MyTest | null> {
   return data ? toMyTest(data) : null;
 }
 
+/** An attempt's page is on its way to them. The id lets this page, and no other, take a little longer to load. */
+export async function pageAskedFor(attemptId: string): Promise<string | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("assessment_page_asked", { p_attempt_id: attemptId });
+  return typeof data === "string" ? data : null;
+}
+
 /** The test's instructions for the start page (students may read a test in their period). */
 /** What the start page says before the clock starts: the instructions, one question at a time, and whether an access code is asked. */
 export type TestStartInfo = {
@@ -143,6 +151,10 @@ export type TestStartInfo = {
   oneAtATime: boolean;
   allowBack: boolean;
   needsCode: boolean;
+  /** Whether the teacher grades none, some or all of its questions. */
+  handGraded: HandGraded;
+  /** Leaving locks them out until the teacher lets them back in. */
+  lockOnLeave: boolean;
   /** Visible resources shown with it (R3): "Study first: …". */
   resources: LinkedResource[];
 };
@@ -150,9 +162,10 @@ export type TestStartInfo = {
 export async function getTestStartInfo(testId: string, periodTestId: string): Promise<TestStartInfo> {
   await io();
   const supabase = await createClient();
-  const [{ data }, code, resources] = await Promise.all([
-    supabase.from("assessments").select("instructions, instructions_html, one_at_a_time, allow_back").eq("id", testId).maybeSingle(),
+  const [{ data }, code, hand, resources] = await Promise.all([
+    supabase.from("assessments").select("instructions, instructions_html, one_at_a_time, allow_back, lock_on_leave").eq("id", testId).maybeSingle(),
     supabase.rpc("assessment_needs_code", { p_assignment_id: periodTestId }),
+    supabase.rpc("my_test_hand_graded", { p_assignment_id: periodTestId }),
     resourcesBeside(supabase, "assessment_id", testId),
   ]);
   const html = (data?.instructions_html as string | null | undefined) ?? null;
@@ -163,6 +176,8 @@ export async function getTestStartInfo(testId: string, periodTestId: string): Pr
     oneAtATime: Boolean(data?.one_at_a_time),
     allowBack: data?.allow_back !== false,
     needsCode: code.data === true,
+    handGraded: hand.data === "some" || hand.data === "all" ? hand.data : "none",
+    lockOnLeave: data?.lock_on_leave !== false,
     resources,
   };
 }
@@ -176,28 +191,30 @@ export async function getShowsAnswers(periodTestId: string): Promise<boolean> {
   return Boolean(data?.show_answers);
 }
 
-/** Resumes the student's attempt in progress (start_assessment_attempt resumes; it never starts a second one). */
-export async function resumeAttempt(periodTestId: string): Promise<AttemptState | null> {
-  await io();
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId });
-  if (error) return null;
-  const state = data as AttemptState;
-  await Promise.all([withPaperPictures(supabase, state?.paper), withPaperPassages(supabase, state?.paper)]);
-  return state;
-}
-
 export type MyResult = {
   status: "in_progress" | "submitted" | "submitted_by_timer" | "submitted_by_teacher";
   submittedAt: string | null;
   released: boolean;
   /** Submitted, and the teacher still has answers to grade. */
   beingGraded: boolean;
+  /** Then, their points on the questions scored right away (when the score itself could be shown). */
+  soFar?: SoFar | null;
+  /** Their other attempts still being graded, newest first, when one could still change the score. */
+  othersSoFar?: SoFar[];
+  /** The average counts: their finished attempts, newest first. */
+  finished?: FinishedAttempt[];
+  /** Which attempt counts (with a released result). */
+  attemptCounts?: AttemptCounts | null;
+  /** A final score with answers the teacher graded: its two parts. */
+  parts?: ScoreParts | null;
+  attemptNumber?: number | null;
   pointsEarned: number | null;
   pointsPossible: number | null;
   scorePercent: number | null;
   /** The teacher set this score. */
   overridden: boolean;
+  /** Percent off for being late: the points and percent here are before it. */
+  lateDeduction: number;
   /** Its class has ended and the teacher keeps the questions. */
   questionsPutAway?: boolean;
   /** Then, what the teacher wrote on each answer. */
@@ -282,10 +299,17 @@ export function toResult(r: Row): MyResult {
     submittedAt: (r.submitted_at as string | null) ?? null,
     released: Boolean(r.released),
     beingGraded: r.being_graded === true,
+    soFar: toSoFar(r.so_far),
+    othersSoFar: ((r.others_so_far as unknown[] | null | undefined) ?? []).flatMap((x) => toSoFar(x) ?? []),
+    finished: toFinished(r.finished),
+    attemptCounts: r.attempt_counts ? toAttemptCounts(r.attempt_counts) : null,
+    parts: toScoreParts(r.parts),
+    attemptNumber: num(r.attempt_number),
     pointsEarned: num(r.points_earned),
     pointsPossible: num(r.points_possible),
     scorePercent: num(r.score_percent),
     overridden: Boolean(r.overridden),
+    lateDeduction: num(r.late_deduction) ?? 0,
     questionsPutAway: r.questions_put_away === true,
     notes: ((r.notes as Row[] | null | undefined) ?? []).map((n) => ({ position: Number(n.position), comment: String(n.comment) })),
     rubrics: ((r.rubrics as Row[] | undefined) ?? []).flatMap((x) => {

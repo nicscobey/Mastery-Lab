@@ -89,7 +89,7 @@ test("hand-in cells in Grades: To grade, the score, a newer version waiting", ()
   assert.deepEqual(cellText(cell({})), { main: "To grade", late: null });
   assert.deepEqual(cellText(cell({ status: "late_score_pending" })), { main: "To grade · late", late: null });
   assert.deepEqual(cellText(cell({ status: "graded", gradePct: 75 })), { main: "75%", late: null });
-  assert.deepEqual(cellText(cell({ status: "late", gradePct: 80, policyOn: true, lateDeduction: 20 })), { main: "80%", late: "Late −20" });
+  assert.deepEqual(cellText(cell({ status: "late", gradePct: 80, policyOn: true, lateDeduction: 20 })), { main: "80%", late: "Late −20%" });
   assert.equal(handInHandedIn(cell({ status: "graded" })), true);
   assert.equal(handInHandedIn(cell({ status: "missing" })), false);
 });

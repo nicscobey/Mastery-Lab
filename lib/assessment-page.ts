@@ -54,6 +54,8 @@ export type ItemSettings = {
   shuffleChoices: boolean;
   oneAtATime: boolean;
   allowBack: boolean;
+  /** "Lock students out if they leave", until a teacher lets them back in. */
+  lockOnLeave: boolean;
   calculator: Calculator;
   sheets: string[];
   release: ResultsRelease;
@@ -79,6 +81,7 @@ export const SETTING_DB_KEYS: Record<SettingKey, string> = {
   shuffleChoices: "shuffle_choices",
   oneAtATime: "one_at_a_time",
   allowBack: "allow_back",
+  lockOnLeave: "lock_on_leave",
   calculator: "calculator",
   sheets: "reference_sheet_ids",
   release: "results_release",
@@ -95,7 +98,7 @@ export const SETTING_DB_KEYS: Record<SettingKey, string> = {
 
 /** The course defaults as item settings. */
 export function settingsFromDefaults(
-  d: Omit<AssessmentDefaults, "code_lock_after"> & Partial<{ one_at_a_time: boolean; allow_back: boolean; calculator: string; code_lock_after: number | null }>,
+  d: Omit<AssessmentDefaults, "code_lock_after"> & Partial<{ one_at_a_time: boolean; allow_back: boolean; lock_on_leave: boolean; calculator: string; code_lock_after: number | null }>,
 ): ItemSettings {
   return {
     timeLimitMinutes: d.time_limit_minutes,
@@ -103,6 +106,7 @@ export function settingsFromDefaults(
     shuffleChoices: d.shuffle_choices,
     oneAtATime: d.one_at_a_time ?? false,
     allowBack: d.allow_back ?? true,
+    lockOnLeave: d.lock_on_leave ?? true,
     calculator: isCalculator(d.calculator) ? d.calculator : "off",
     sheets: d.reference_sheet_ids,
     release: d.results_release,

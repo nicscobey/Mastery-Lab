@@ -33,6 +33,8 @@ async function setup() {
     questions.push((await one(t, 'select public.create_test_question($1, null, $2, $3, 1, null, 1) as id', [testId, prompt, CHOICES])).id);
   }
   await s.as(t, 'select public.publish_test($1)', [testId]);
+  // Leaving is only reported here; the lock has its own tests (leaving-a-test.test.mjs).
+  await s.owner('update public.assessments set lock_on_leave = false where id = $1', [testId]);
   const { id: aaId } = await one(
     t,
     `select public.assign_test($1, $2, now() - interval '1 hour', now() + interval '1 day', true, '{}', 'after_close', false) as id`,
@@ -97,7 +99,7 @@ test('each event is broadcast once on the period\'s private topic, with ids and 
   for (const m of sent) {
     assert.equal(m.event, 'live');
     assert.equal(m.private, true);
-    assert.deepEqual(Object.keys(m.payload).sort(), ['at', 'attempt_id', 'by', 'event_id', 'excuses_event_id', 'kind', 'may_be_excused', 'reason', 'server_at', 'student_id']);
+    assert.deepEqual(Object.keys(m.payload).sort(), ['at', 'attempt_id', 'by', 'by_id', 'event_id', 'excuses_event_id', 'kind', 'locked', 'may_be_excused', 'reason', 'server_at', 'slip', 'student_id', 'waiting']);
     assert.equal(m.payload.attempt_id, attemptId);
     assert.equal(m.payload.student_id, student);
   }

@@ -5,6 +5,8 @@
 // A lane is a list of file-name prefixes. Files that build on each other
 // stay together (CHAINS below), so their order is kept:
 //   - 16 releases results and 18 hands in the quiz that 21 uses;
+//   - 18 reads "Happening now" on the seeded teacher's Home, so no other file
+//     that leaves a quiz open there (26, 27, 28, 29) belongs before it in its lane;
 //   - 23 writes the school calendar that 26 and 31 use (31 checks it's there).
 // Every spec file falls in exactly one lane (run.mjs checks, and stops if a
 // new file fits none: add its prefix to a lane). The lanes are balanced by how
@@ -12,7 +14,7 @@
 // (Chromium and WebKit). A cloud computer stops a lane at 45 minutes, so keep
 // them even: before adding a long spec, pick the shortest lane.
 //
-// Eight lanes. The 3D lab specs share one lane ("labs"): each draws the lab
+// Nine lanes. The 3D lab specs share one lane ("labs"): each draws the lab
 // in software (no graphics card in the test browser), which takes several
 // processor cores, so two at once slowed everything (load over 100 on this
 // 8-core Mac). The other lanes are pages and forms, which are light. Each
@@ -23,13 +25,17 @@ export const LANES = [
   { name: 'a', prefixes: [...range(0, 14), '32', '62', '67', '74', '78', '79', '84', '96', '98', '99'] },
   { name: 'b', prefixes: [...range(15, 22), '52', '53', '54', '56', '65', '66', '70', '72', '73', '75', '77', '80', '86', '94'] },
   { name: 'c', prefixes: [...range(23, 29), '31', '44', '45', '46', '47', '48', '49', '50', '51', '57', '58', '59', '60', '61', '63', '64', '68', '69', '71', '76', '82'] },
-  { name: 'd', prefixes: ['81', '83', '90', '91', '92', '93', '95'] },
+  { name: 'd', prefixes: ['81', '90', '91', '92', '93', '95'] },
   { name: 'e', prefixes: ['87', '88', '89'] },
   // 17 of lane b's 42 minutes in the cloud (Dec 26, 2026).
   { name: 'f', prefixes: ['85'] },
   // The library and notes made here, from lane a, which took 37 of its 45 minutes
-  // before the notes came (Dec 28, 2026).
+  // before the notes came (Dec 28, 2026). The quiz clock is here too: it waits a lot, about
+  // 9 minutes in each browser.
   { name: 'g', prefixes: ['97'] },
+  // From lane d, which took 39 of its 45 minutes before the score so far came (Dec 29, 2026).
+  // The quiz lock came from lane f (85), which took 38 with it and the quiz clock.
+  { name: 'h', prefixes: ['83'] },
   { name: 'labs', prefixes: ['30', '33', '34', '35', '36', '37', '38', '39', '40'] },
 ];
 

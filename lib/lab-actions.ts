@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
+import { listNow, pickFirstList } from "@/lib/labs/dissection/class-list";
+import { usesBoneList } from "@/lib/labs/dissection/labs";
 import { getLab } from "@/lib/labs/registry";
 import { classUnitsPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
@@ -17,8 +19,8 @@ import { assignTo, checkPeriodWho, type PeriodWho } from "@/lib/who-assign";
 // into sentences. Times arrive as ISO strings (the browser converts the
 // teacher's local date-time inputs).
 
-/** `assignedIds`: the period rows just made, for Undo. */
-export type LabFormState = { error?: string; saved?: boolean; assignedIds?: string[] } | undefined;
+/** `assignedIds`: the period rows just made, for Undo. `boneList`: the class's list a bone lab just added uses, in words. */
+export type LabFormState = { error?: string; saved?: boolean; assignedIds?: string[]; boneList?: string | null } | undefined;
 
 const invalid = { error: RELOAD };
 const isIso = (v: string) => v !== "" && !Number.isNaN(Date.parse(v)) && /T.*(Z|[+-]\d\d:\d\d)$/.test(v);
@@ -130,6 +132,14 @@ export async function createLabAssignments(
   return problem ? { error: problem, assignedIds } : { saved: true, assignedIds };
 }
 
+function parsed(json: string): unknown {
+  try {
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The lab picker's Add: the lab goes at the end of the unit (null = No
  * unit). With "Assign now" (assign=1) it's also assigned to the ticked
@@ -145,6 +155,12 @@ export async function addLabToUnit(courseId: string, unitId: string | null, form
   if (schedule && "error" in schedule) return schedule;
   const categoryId = String(formData.get("categoryId") ?? "");
   if (categoryId !== "" && !isUuid(categoryId)) return invalid;
+  // The class's first bone lab brings its list, saved before any student could start.
+  const list = usesBoneList(lab.id) ? formData.get("boneList") : null;
+  if (typeof list === "string") {
+    const { error } = await pickFirstList(courseId, parsed(list));
+    if (error) return { error };
+  }
   const { data, error } = await rpc("add_lab_activity", { p_course_id: courseId, p_unit_id: unitId, p_lab_id: lab.id });
   if (error || typeof data !== "string") {
     refresh(courseId);
@@ -159,9 +175,11 @@ export async function addLabToUnit(courseId: string, unitId: string | null, form
     }
   }
   const { problem, assignedIds } = schedule ? await assignToPeriods(data, schedule) : { problem: null, assignedIds: [] };
+  // Read once it's in: the list may have changed since the box was opened.
+  const boneList = usesBoneList(lab.id) ? await listNow(courseId) : null;
   refresh(courseId);
-  if (problem) return { saved: true, error: `${lab.name} was added. ${problem}`, assignedIds };
-  return { saved: true, assignedIds };
+  if (problem) return { saved: true, error: `${lab.name} was added. ${problem}`, assignedIds, boneList };
+  return { saved: true, assignedIds, boneList };
 }
 
 /** Change one period's dates (and Score / Completion / Not graded until the first attempt). */

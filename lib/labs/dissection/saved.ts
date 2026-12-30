@@ -1,3 +1,4 @@
+import { listed, parseList, type BoneList } from "./bones";
 import { drawPractical, MAX_ANSWER } from "./practical";
 import { stepsOf, type Region } from "./region";
 import { parseResumeState, type ResumeState } from "./resume";
@@ -22,6 +23,8 @@ export type SavedDissection = {
   events: LabEvent[];
   rows: LayerRow[];
   answers: Record<string, string>;
+  /** The bone list the attempt was started with, which it keeps. Null for muscles, and for bone labs started before there were lists. */
+  list: BoneList | null;
   resume: ResumeState | null;
   score: { scoringVersion: string; total: number; areas: unknown[] } | null;
 };
@@ -51,12 +54,16 @@ function parseEvent(x: unknown): LabEvent[] {
   return [{ seq: x.seq, at: typeof x.at === "string" ? x.at : "", type: x.type, detail: isObject(x.detail) ? { ...x.detail } : {} }];
 }
 
-/** A server payload as a saved dissection of this region; throws if it isn't one. */
-export function parseSavedDissection(x: unknown, labId: string, region: Region): SavedDissection {
+/** A server payload as a saved dissection of this region; throws if it isn't one. `whole`: the region with every bone, narrowed here to the attempt's own list. */
+export function parseSavedDissection(x: unknown, labId: string, whole: Region): SavedDissection {
   if (!isObject(x) || typeof x.attempt_id !== "string" || x.lab_id !== labId) throw new Error("Not this lab's attempt.");
   const mode = x.mode === "guided" || x.mode === "free_play" ? x.mode : null;
   const status = x.status === "in_progress" || x.status === "handed_in" || x.status === "abandoned" ? x.status : null;
   if (!mode || !status || typeof x.started_at !== "string" || !isCount(x.revision) || !isCount(x.last_event_seq)) throw new Error("Not a lab attempt.");
+  const list = whole.set ? parseList(x.bone_list) : null;
+  // Which bones it asks about isn't known: better no lab than the wrong questions.
+  if (list === undefined) throw new Error("Not a bone list.");
+  const region = listed(whole, list);
   const score = isObject(x.score) ? x.score : null, total = Number(score?.total);
   return {
     attemptId: x.attempt_id,
@@ -70,6 +77,7 @@ export function parseSavedDissection(x: unknown, labId: string, region: Region):
     events: (Array.isArray(x.events) ? x.events : []).flatMap(parseEvent).sort((a, b) => a.seq - b.seq),
     rows: parseRows(x.trials, region),
     answers: parseAnswers(x.answers, region, x.attempt_id),
+    list,
     resume: parseResumeState(x.resume_state),
     score: score && Number.isFinite(total) && typeof score.scoring_version === "string" && Array.isArray(score.areas) ? { scoringVersion: score.scoring_version, total, areas: score.areas } : null,
   };

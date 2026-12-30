@@ -88,7 +88,7 @@ test("an item's status in words", () => {
   assert.deepEqual(words({}), ["92%", null]);
   assert.deepEqual(words({ status: "missing", gradePct: 0 }), ["Missing", "Counts as 0%"]);
   assert.deepEqual(words({ status: "missing", gradePct: 50 }), ["Missing", "Counts as 50%"]);
-  assert.deepEqual(words({ gradePct: 77, lateDeduction: 10 }), ["77%", "Late: 10 points off"]);
+  assert.deepEqual(words({ gradePct: 77, lateDeduction: 10 }), ["77%", "Late: 10% off"]);
   // No late policy: 0 until the teacher decides, and it says so.
   assert.deepEqual(words({ kind: "lab", status: "late", gradePct: 0, scorePct: 97.5 }), ["0%", "You got 97.5%. Late work counts as 0 here until your teacher decides."]);
   assert.deepEqual(words({ status: "late", gradePct: 0, scorePct: null }), ["0%", "Late work counts as 0 here until your teacher decides."]);

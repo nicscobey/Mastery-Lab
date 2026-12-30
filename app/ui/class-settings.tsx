@@ -848,6 +848,7 @@ function AssessmentFields({ courseId, defaults }: { courseId: string; defaults: 
       <TimeLimitField courseId={courseId} initial={defaults.time_limit_minutes} />
       <SwitchField courseId={courseId} kind="assessment" setting="shuffle_questions" label="Shuffle questions" initial={defaults.shuffle_questions} />
       <SwitchField courseId={courseId} kind="assessment" setting="shuffle_choices" label="Shuffle answer choices" initial={defaults.shuffle_choices} />
+      <SwitchField courseId={courseId} kind="assessment" setting="lock_on_leave" label="Lock students out if they leave" initial={defaults.lock_on_leave ?? true} />
       <ChoiceField
         courseId={courseId}
         kind="assessment"

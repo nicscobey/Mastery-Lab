@@ -131,8 +131,12 @@ device shows exactly the same paper.
   not the full limit. The start page says so ("The quiz closes at 10:50, so
   you'll have 10 minutes").
 - The page shows time remaining from `deadline_at` and the server's clock
-  (each RPC returns `server_now`; the page corrects for its own clock's
-  drift). Warnings at 5 minutes and 1 minute.
+  (each RPC returns `server_now`), counted on from there with a clock that
+  setting the computer's time doesn't move. The quickest reply sets it, so
+  slow ones don't put it out. It may stand still while the computer sleeps, so
+  the page asks the server again as soon as it wakes, or is shown again, or is
+  back online, until it answers. Warnings at 5 minutes and 1 minute. News of a
+  pause or the lock counts only if it's newer, by the server's time, than the last.
 - **The timer keeps running** if the student leaves, crashes or loses their
   connection (decision 4). For a crash or any other interruption, the
   teacher can **Add time** for one student or **Pause** one student (§6.5).
@@ -175,6 +179,46 @@ device shows exactly the same paper.
 
 ### 4.5 Leaving
 
+**Since Dec 28, 2026 (decision 3 changed): leaving locks the student out until
+a teacher lets them back in.** A switch per quiz or test, "Lock students out if
+they leave", on by default, also in a class's defaults.
+
+- **Locks at once:** another tab, the page closed or left, the attempt opened
+  again on any device. Back within 5 seconds (a reload) isn't leaving, 3 times an
+  attempt. A page kept in front while it loads may take up to 15 seconds more;
+  one hidden as it loads opens nothing until they look at it. The full screen step
+  after opening it again waits 30 seconds (60 in the Mac app), then locks;
+  in the Mac app also another app, the Mac asleep, another user, its lock ended.
+- **One 5-second return per attempt:** something else takes the keyboard while
+  the test is still on screen, or full screen closes. The questions are covered
+  meanwhile, with a count. The second time locks at once.
+- **Never leaving:** reference sheets, the calculator, a lost connection by itself, and anything during a teacher's pause except
+  closing the page.
+- **Choosing a file** covers the questions until the file's window closes, and is
+  logged. That window never hides the page on a computer, so a hidden page then is
+  another tab, and locks at once.
+- **Esc on our own panel** (calculator, sheet, Help, Submit) closes full screen as
+  well: they go back to full screen, any number of times. Logged, not counted.
+- **Locked out** is its own state on the attempt (`locked_at`), not a pause. The
+  database gives no questions and takes no answers, except ones given before the
+  lock. One the connection held up may still fill a question with no saved answer,
+  never replace one; the teacher sees "Came in late" beside it. The page removes the questions
+  as it locks, shows the number of answers the server has, and names any it doesn't.
+- **The clock never stops.** At the deadline the saved answers are handed in.
+  Add time (§6.5) gives time back.
+- **Let back in:** anyone who may grade in the class, one student or everyone
+  waiting, from the live view, its pop-out or Home; only once the student is
+  back on the page. It covers that one departure.
+- **One departure, one alert, one count**, however many ways it's reported.
+- The Mac app: the page asks it to lock before the clock starts and again after
+  being let in, and to unlock however the attempt ends, and on any page with no
+  attempt open (`lib/mac-app-lock.ts`). Its menu and links are put away from Start
+  until it's over.
+  What the app says is never proof for the server.
+- Not in practice, homework, lessons or "Retake for practice".
+
+With the switch off, and before that date, leaving is only logged and alerts:
+
 The practice detector reports `left` (with its reason: `tab_hidden`,
 `window_blur`, `fullscreen_exit`, `page_left`) and, on return, `returned`
 with the seconds away. Unlike practice, **nothing is voided**. On return the
@@ -184,7 +228,9 @@ page needs full screen again ("Return to full screen to continue") and says:
 ### 4.6 Crashes and resuming
 
 Answers are saved per click, so a crash loses at most the click in flight.
-Coming back (same or another device, any time before the deadline):
+Coming back (same or another device, any time before the deadline), where leaving locks:
+the page says to speak with the teacher, who lets them back in (§4.5).
+Otherwise:
 **Resume** → full screen → `start_assessment_attempt` returns the same
 attempt with its paper, saved answers, flags and `deadline_at`. The page logs
 `resumed`, and the teacher sees the gap as a departure ("connection lost
@@ -200,7 +246,12 @@ enough; a "one tab wins" scheme like the lab's isn't needed.
   anyway?"), then calls `submit_assessment_attempt`, which grades in the same
   transaction (§7.1). The page leaves full screen and shows "Submitted",
   plus the score if released immediately.
-- **Time runs out:** the page submits on its own at 0:00, then shows
+- **Time runs out:** at 0:00 the page asks the server, and submits once the
+  server says the time is up too. Until it answers, the paper takes no more
+  answers and nothing is handed in; if there's time left after all, the
+  student goes on. If the last answers take a while to save, it asks again before
+  handing in, in case the teacher has added time meanwhile. On a very slow connection a late reply still counts, so the
+  student always gets to their result. Then it shows
   "Time's up: your answers were submitted." If the browser is closed or
   offline, the server closes it anyway (§7.2), so an attempt never stays open
   past its deadline.
@@ -227,6 +278,9 @@ screen during the sitting.
   - answered (`12 / 20`);
   - departures (count, red when > 0);
   - actions: **Add time**, **View timeline**.
+  - Above everything, in red: who is **waiting to get back in** (§4.5), how
+    they left, how long they've waited and their time left, with **Let back in**
+    for one and for all. The same box is in the pop-out and on Home.
   - Default sort: **"Needs a look" first** (Away, Connection lost,
     Paused), with a count at the top ("2 need a look"), then everyone else
     by name (decision 11).
@@ -422,6 +476,10 @@ the assessment (decision 9), copied to each assignment like the others:
 - **Highest** (default): the attempt with the highest score, after
   overrides.
 - **Latest:** the most recently submitted attempt, even if lower.
+- Whichever counts, the big score on the student's page means the same thing:
+  the score that counts, after anything taken off for being late, as in
+  Grades. What it was before, and the percent off, are in a line under it. An
+  average lists each attempt the same way.
 
 The results page and the student's view show which attempt counts and why
 ("Your highest score counts").
@@ -478,6 +536,30 @@ score and answers only when `private.results_released(attempt)` is true, and
 the students' `SELECT` policy on the score table has the same condition.
 Answer keys stay teacher-only; correct choices reach students only through
 that RPC, after release, with "show answers" on.
+
+### 7.4 The score so far, while the teacher is grading
+
+A paper with answers its teacher grades (written, on paper, files) isn't released until every one has its
+points. Until then the student sees a **score so far**, whenever §7.3 already allows a score
+(Dec 29, 2026; `lib/score-so-far.ts`, `app/ui/score-so-far.tsx`):
+
+- Points only, out of the questions that score themselves: "36 of 40 points". Never a percent or a letter.
+  With only hand-graded questions there is none.
+- Which questions wait and what they're worth. Points already given on them, right answers and "Practice
+  what you missed" stay hidden until the paper is finished.
+- It never counts in the class grade, the trend or "What if".
+- Each attempt has its own. An earlier finished score that counts stays on top, and Home calls it "your score
+  now", not final. When the average counts, finished attempts stay in view and the average waits for the grading.
+- Once every attempt is graded, the page's score is the one that counts, the same in Grades. It's "Your score" while
+  another attempt is still offered, and "Your final score" once none is left or the test has closed. An average has the
+  attempts it's made of listed under it. The average is only ever the teacher's own choice: the highest counts unless
+  they change it.
+- Home and News say part of a score, or the final score, is ready, and never the number.
+- Observers see the same in Grades, with nothing to open.
+
+`private.results_out(attempt)` is §7.3's setting alone; `private.results_released(attempt)` is that and
+nothing left to grade. Everything that needs a final score keeps asking the second one. Only
+`private.score_so_far(attempt)` asks the first.
 
 ## 8. Accommodations: extra time
 
@@ -578,7 +660,7 @@ Edge, keyboard-only included.
 |---|---|---|
 | 1 | Own tables, or reuse `assignments` / `practice_attempts`? | **Own tables**: approved (§3) |
 | 2 | How alerts reach the teacher | **Realtime Broadcast from a database trigger, 20-second polling as a backstop**: approved, with private channels restricted by a `realtime.messages` policy to the class's teacher (§5.3.1) |
-| 3 | What leaving does | **Log and alert only**: approved. "Lock until readmitted" stays a possible later setting |
+| 3 | What leaving does | **Changed Dec 28, 2026: locked out until a teacher lets them back in**, with one 5-second return per attempt; a switch per quiz or test, on by default (§4.5). Before: log and alert only |
 | 4 | Does the timer stop while a student is away? | **No**: approved, plus teacher **Add time** and **Pause student** for one student, in the teacher-controls phase (§6.5) |
 | 5 | Default result release | **After the window closes, score only; "show answers" off**: approved (§7.3) |
 | 6 | Accommodations | **Changed: a time multiplier (1.5×, 2×)**, standing per student per class, overridable per assignment (§8) |

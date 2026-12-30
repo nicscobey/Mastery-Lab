@@ -70,6 +70,7 @@ test("3. the student types an answer, ticks the paper one, and waits for the sco
   await signIn(page, c.studentEmail);
   await page.goto(`/tests/${c.periodQuizId}`);
   const main = page.getByRole("main");
+  await expect(main).toContainText("You'll see a score so far right after you submit, and your final score when your teacher has graded the rest.");
   await main.getByTestId("start-test").click();
   const typed = main.getByTestId("test-question").filter({ hasText: "Explain why molarity" });
   await expect(typed).not.toContainText("The volume changes");
@@ -93,8 +94,15 @@ test("3. the student types an answer, ticks the paper one, and waits for the sco
   await expect(main).toContainText("is short: 2 of at least 5 words");
   await main.getByRole("button", { name: "Submit now" }).click();
   await expect(main.getByTestId("test-done")).toBeVisible();
-  await expect(main).toContainText("Your teacher still has some of your answers to grade.");
+  // Their points on the two questions scored right away, and never a percent.
+  const soFar = main.getByTestId("score-so-far");
+  await expect(soFar.getByRole("heading")).toHaveText("Your score so far");
+  await expect(soFar.getByTestId("so-far-points")).toHaveText("1 of 3 points");
+  await expect(soFar).toContainText(/2 questions still being graded \(\d and \d\): 7 points/);
+  await expect(soFar).toContainText("This isn’t your final score. Ms. Ruiz is grading the rest, and the quiz counts in your class grade after that.");
   await expect(main.getByTestId("test-score")).toHaveCount(0);
+  await expect(main).not.toContainText("%");
+  await page.screenshot({ path: "test-results/so-far-done.png", fullPage: true });
   await expect(page.locator("body")).not.toContainText(/master/i);
 });
 
@@ -112,7 +120,8 @@ test("4. the teacher finds it to grade, by question and by student, and the scor
 
   // Before both are graded, Grades and the results say so.
   await page.goto(`/classes/${c.courseId}/tests/${c.quizId}/periods/${c.periodId}`);
-  await expect(seen(page, "result-to-grade")).toHaveText("To grade");
+  await expect(seen(page, "result-to-grade")).toHaveText("2 answers to grade, 7 points");
+  await expect(seen(page, "result-so-far")).toHaveText("1 of 3 so far");
   await page.goto(`/classes/${c.courseId}/grades`);
   await expect(page.getByRole("main").getByText("To grade", { exact: true }).filter({ visible: true }).first()).toBeVisible();
 
@@ -147,10 +156,14 @@ test("4. the teacher finds it to grade, by question and by student, and the scor
   await expect(page.locator("body")).not.toContainText(/master/i);
 });
 
-test("5. the student sees the score", async ({ page }) => {
+test("5. the student sees the final score, in its two parts", async ({ page }) => {
   await signIn(page, c.studentEmail);
+  await expect(page.getByTestId("new-result")).toContainText("Ms. Ruiz finished grading and left you a note. Your final score is ready.");
   await page.goto(`/tests/${c.periodQuizId}`);
   await expect(page.getByTestId("test-score")).toContainText("6 / 10 points");
+  await expect(page.getByTestId("test-score-title")).toHaveText("Your final score");
+  await expect(page.getByTestId("score-parts")).toHaveText("1 of 3 on the questions scored right away, and 5 of 7 on the 2 Ms. Ruiz graded.");
+  await expect(page.getByTestId("score-so-far")).toHaveCount(0);
 });
 
 test("6. a comment in a second tab keeps the points given in the first; the same points in both: it asks", async ({ page }) => {

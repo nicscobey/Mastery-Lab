@@ -19,6 +19,7 @@ import { getMyClassNews } from "@/lib/class-news-data";
 import { filesFor } from "@/lib/content-files-data";
 import { getHomeDismissals, stillDismissed } from "@/lib/home-dismissals";
 import { HOME_LIMITS } from "@/lib/home-items";
+import { scoreNewsLine } from "@/lib/score-so-far";
 import { classColorHex } from "@/lib/student-home";
 import { getMyScores, getStudentHome, type NewScore } from "@/lib/student-home-data";
 import { getKeepPracticing, getStudentCourses, keepKey, type StudentAssignment, type StudentCourse } from "@/lib/student-pages-data";
@@ -184,7 +185,7 @@ function ScoreRows({ scores }: { scores: NewScore[] }) {
             <Link href={s.href} className={rowLink}>
               {s.title}
             </Link>
-            <p className="mt-0.5 text-slate-600">{s.feedback ? `${s.teacher} gave you feedback` : s.hasNote ? `Your score is ready, and ${s.teacher} left you a note` : "Your score is ready"}</p>
+            <p className="mt-0.5 text-slate-600">{scoreNewsLine(s)}</p>
           </div>
           <DismissItem kind="score" id={s.key} name={s.title} />
         </li>
