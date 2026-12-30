@@ -32,6 +32,11 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Labs with real glass: a little faster, same graphics (Dec 29, 2026): not live
+
+Branch `claude/project-thread-l0fwt2`, on `claude/scroll-shadow`. Titration takes 5 to 11% less time for
+each frame, density up to about 4%. No migration. Review and hand test: `docs/review/lighter-glass.md`.
+
 # One shadow for bars that stay put, and a soft line in switches (Dec 29, 2026): not live
 
 Branch `claude/scroll-shadow`, on release 9. The editors' scroll shadow, now under every bar that stays
