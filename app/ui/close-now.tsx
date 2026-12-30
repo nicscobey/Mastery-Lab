@@ -15,7 +15,7 @@ export async function askCloseNow(assignmentId: string, label: string, kindWord:
 }
 
 /** "Close now" on a period's row. */
-export function CloseNowButton({ courseId, assignmentId, label, inProgress }: { courseId: string; assignmentId: string; label: string; inProgress: number }) {
+export function CloseNowButton({ courseId, assignmentId, label, inProgress, name, className = "btn-small", onClosed }: { courseId: string; assignmentId: string; label: string; inProgress: number; /** Said to a screen reader, where several are listed. */ name?: string; className?: string; onClosed?: () => void }) {
   const [busy, setBusy] = useState<"asking" | "closing" | null>(null);
   const [error, setError] = useState<string | null>(null);
   async function close() {
@@ -26,6 +26,7 @@ export function CloseNowButton({ courseId, assignmentId, label, inProgress }: { 
       setBusy("closing");
       const r = await closeTestPeriodNow(courseId, assignmentId);
       if (r?.error) setError(r.error);
+      else onClosed?.();
     } catch {
       setError("Couldn't reach STEMwise. Check your connection, then try again.");
     } finally {
@@ -34,7 +35,7 @@ export function CloseNowButton({ courseId, assignmentId, label, inProgress }: { 
   }
   return (
     <>
-      <button type="button" className="btn btn-small btn-plain" disabled={busy !== null} aria-busy={busy !== null} onClick={() => void close()}>
+      <button type="button" className={`btn btn-plain ${className}`} aria-label={name && `Close now: ${name}`} disabled={busy !== null} aria-busy={busy !== null} onClick={() => void close()}>
         {busy === "closing" ? "Closing…" : "Close now"}
       </button>
       {error && (

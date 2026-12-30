@@ -32,6 +32,12 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Tests on Home only on their days (Dec 29, 2026): not live
+
+Branch `claude/tests-on-their-days`, on `claude/release-9`. "Happening now" shows a quiz or test only on its days or
+while a student is on it; a line under Today leads to the ones still open. Review and hand test:
+`docs/review/tests-on-their-days.md`. Migration `20271214235600_mastery_lab_tests_on_their_days.sql`, database first.
+
 # The score so far, while a test is being graded (Dec 29, 2026): not live
 
 Branch `claude/score-so-far`, on `claude/release-after-next`. When a test has questions the teacher grades,

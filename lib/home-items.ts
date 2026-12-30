@@ -145,7 +145,10 @@ export type DatedWork = {
   title: string;
   testKind: "quiz" | "test" | null;
   opensAt: string;
+  /** For an assessment, when it closes: its grade lock when it has one. */
   dueAt: string | null;
+  /** An assessment's own due time; null: none (or not an assessment). */
+  testDueAt: string | null;
   questions: number | null;
   total: number;
   done: number;
@@ -156,6 +159,23 @@ export type DatedWork = {
 /** An assessment students can work on now, or are still working on. */
 export const isLive = (w: DatedWork, now: number) =>
   w.kind === "test" && Date.parse(w.opensAt) <= now && (w.dueAt === null || Date.parse(w.dueAt) > now || w.working > 0);
+
+/** Whether today is one of an assessment's days: from the day it opens through the day it's due, or only the day it opens without a due time. */
+export function onItsDay(w: DatedWork, now: Date): boolean {
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const opens = Date.parse(w.opensAt);
+  // Due at midnight is the end of the day before.
+  const last = w.testDueAt ? Math.max(opens, Date.parse(w.testDueAt) - 1) : opens;
+  return day(new Date(opens)) <= day(now) && day(now) <= day(new Date(last));
+}
+
+/** "Happening now": open on one of its days, or with a student on it (a make-up, or waiting to be let back in) whatever the day. Most students first. */
+export const happeningNow = (work: DatedWork[], now: Date) =>
+  work.filter((w) => isLive(w, now.getTime()) && (w.working > 0 || onItsDay(w, now))).sort((a, b) => b.working - a.working || a.opensAt.localeCompare(b.opensAt));
+
+/** Assessments left open after their days, with nobody on them. Oldest first. */
+export const stillOpen = (work: DatedWork[], now: Date) =>
+  work.filter((w) => isLive(w, now.getTime()) && w.working === 0 && !onItsDay(w, now)).sort((a, b) => a.opensAt.localeCompare(b.opensAt) || a.title.localeCompare(b.title));
 
 /** The day it's listed on: when an assessment opens, or when anything else is due. */
 export const workDate = (w: DatedWork) => (w.kind === "test" ? w.opensAt : w.dueAt!);
@@ -226,11 +246,11 @@ export function todaysPeriods(periods: DayPeriod[], now: Date): DayPeriod[] {
 
 export const sameDay = (iso: string, now: Date) => new Date(iso).toDateString() === now.toDateString();
 
-/** A period's own work today, soonest first: due today, or an assessment that opens, closes or is open today. */
+/** A period's own work today, soonest first: due today, or an assessment that opens, is due or closes today, or has a student on it. */
 export function worksToday(work: DatedWork[], periodId: string, now: Date): DatedWork[] {
   return work
     .filter((w) => w.periodId === periodId)
-    .filter((w) => (w.kind === "test" ? sameDay(w.opensAt, now) || (w.dueAt !== null && sameDay(w.dueAt, now)) || w.working > 0 : sameDay(w.dueAt!, now)))
+    .filter((w) => (w.kind === "test" ? sameDay(w.opensAt, now) || (w.dueAt !== null && sameDay(w.dueAt, now)) || (w.testDueAt !== null && sameDay(w.testDueAt, now)) || w.working > 0 : sameDay(w.dueAt!, now)))
     .sort((a, b) => Date.parse(workDate(a)) - Date.parse(workDate(b)) || a.title.localeCompare(b.title));
 }
 

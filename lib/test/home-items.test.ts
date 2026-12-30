@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import type { AttentionFlag } from "../attention";
 import { andList, postClasses, postState } from "../class-news";
 import type { WatchItem } from "../dashboard";
-import { attentionRows, clockRange, comingUp, greeting, isLive, minutesAgo, targetOf, todayText, todaysPeriods, waitingText, worksToday, type DatedWork, type DayPeriod } from "../home-items";
+import { attentionRows, clockRange, comingUp, greeting, happeningNow, isLive, minutesAgo, onItsDay, stillOpen, targetOf, todayText, todaysPeriods, waitingText, worksToday, type DatedWork, type DayPeriod } from "../home-items";
 
 const d = (day: number, h = 9, m = 0) => new Date(2026, 10, day, h, m); // Nov 19 2026 is a Thursday
 const iso = (day: number, h = 9, m = 0) => d(day, h, m).toISOString();
@@ -12,7 +12,7 @@ const now = d(19, 10);
 
 const work = (o: Partial<DatedWork>): DatedWork => ({
   kind: "test", activityId: "a", itemId: "i", assignmentId: "x", courseId: "c", course: "Chemistry", periodId: "p1", period: "Period 1", title: "Moles quiz",
-  testKind: "quiz", opensAt: iso(19, 9), dueAt: iso(19, 11), questions: 12, total: 27, done: 5, working: 20, left: null, ...o,
+  testKind: "quiz", opensAt: iso(19, 9), dueAt: iso(19, 11), testDueAt: iso(19, 11), questions: 12, total: 27, done: 5, working: 20, left: null, ...o,
 });
 const period = (o: Partial<DayPeriod>): DayPeriod => ({ courseId: "c", course: "Chemistry", periodId: "p1", period: "Period 1", students: 27, hasTimes: true, meets: true, startsAt: iso(19, 9), endsAt: iso(19, 10), ...o });
 
@@ -23,6 +23,32 @@ test("happening now: open, or past its close with students still working", () =>
   assert.equal(isLive(work({ dueAt: iso(19, 9, 30), working: 1 }), now.getTime()), true);
   assert.equal(isLive(work({ dueAt: iso(19, 9, 30), working: 0 }), now.getTime()), false);
   assert.equal(isLive(work({ kind: "handin" }), now.getTime()), false);
+});
+
+test("a test's days: from the day it opens through the day it's due, or only the day it opens", () => {
+  const on = (day: number, o: Partial<DatedWork>, h = 9) => onItsDay(work(o), d(day, h));
+  const takeHome = { opensAt: iso(18, 15), dueAt: iso(20, 8), testDueAt: iso(20, 8) };
+  assert.deepEqual([17, 18, 19, 20, 21].map((day) => on(day, takeHome)), [false, true, true, true, false]);
+  assert.deepEqual([18, 19, 20].map((day) => on(day, { dueAt: null, testDueAt: null })), [false, true, false]);
+  // A grade lock two weeks later doesn't keep it there.
+  assert.deepEqual([19, 20].map((day) => on(day, { dueAt: iso(30) })), [true, false]);
+  assert.equal(on(20, { testDueAt: iso(20, 0), dueAt: iso(20, 0) }, 0), false, "due at midnight: the day before");
+  assert.equal(on(19, { dueAt: null, testDueAt: null }, 23), true);
+});
+
+test("happening now and still open: every open test is in one of them", () => {
+  const all = [
+    work({ assignmentId: "today", working: 0 }),
+    work({ assignmentId: "old", opensAt: iso(12), dueAt: null, testDueAt: null, working: 0 }),
+    work({ assignmentId: "older", opensAt: iso(11), dueAt: null, testDueAt: null, working: 0 }),
+    work({ assignmentId: "locks later", opensAt: iso(17), testDueAt: iso(17, 10), dueAt: iso(30), working: 0 }),
+    work({ assignmentId: "make-up", opensAt: iso(12), dueAt: null, testDueAt: null, working: 1 }),
+    work({ assignmentId: "make-up after it closed", opensAt: iso(10), dueAt: iso(10, 11), testDueAt: iso(10, 11), working: 2 }),
+    work({ assignmentId: "closed", opensAt: iso(10), dueAt: iso(10, 11), testDueAt: iso(10, 11), working: 0 }),
+    work({ assignmentId: "tomorrow", opensAt: iso(20), dueAt: null, testDueAt: null, working: 0 }),
+  ];
+  assert.deepEqual(happeningNow(all, now).map((w) => w.assignmentId), ["make-up after it closed", "make-up", "today"]);
+  assert.deepEqual(stillOpen(all, now).map((w) => w.assignmentId), ["older", "old", "locks later"]);
 });
 
 test("coming up: one row for each item, on its soonest day", () => {
@@ -52,6 +78,7 @@ test("today: periods that meet, and each one's own work", () => {
   assert.deepEqual(todaysPeriods(all, d(21)).map((p) => p.periodId), ["p1"]); // Saturday: only bell times know
   const mine = worksToday([work({ assignmentId: "1" }), work({ assignmentId: "2", periodId: "p2" }), work({ assignmentId: "3", kind: "lab", dueAt: iso(20) })], "p1", now);
   assert.deepEqual(mine.map((w) => w.assignmentId), ["1"]);
+  assert.equal(worksToday([work({ opensAt: iso(17), testDueAt: iso(19, 11), dueAt: iso(30), working: 0 })], "p1", now).length, 1, "due today, though its grade locks later");
   assert.deepEqual(todayText(work({}), period({}), now), { text: "Moles quiz until 11:00 AM", more: "5 of 27 handed in" });
   assert.equal(todayText(work({ opensAt: iso(19, 13) }), period({}), now).text, "Moles quiz opens at 1:00 PM");
   assert.equal(todayText(work({ dueAt: iso(19, 9, 30), working: 0 }), period({}), now).text, "Moles quiz is finished");

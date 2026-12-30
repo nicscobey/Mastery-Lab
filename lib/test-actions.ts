@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
-import { classUnitsPath } from "@/lib/paths";
+import { STILL_OPEN, classUnitsPath } from "@/lib/paths";
 import { questionMade, type SentQuestion } from "@/lib/question-made";
 import { madeWith, sentBefore } from "@/lib/sent-before";
 import { createClient } from "@/lib/supabase/server";
@@ -35,6 +35,7 @@ function refresh(courseId: string) {
   revalidatePath(`/classes/${courseId}`, "layout");
   revalidatePath("/classes", "layout");
   revalidatePath("/");
+  revalidatePath(STILL_OPEN);
 }
 
 async function rpc(fn: string, args: Record<string, unknown>) {
