@@ -182,7 +182,9 @@ export function NotesView({
     const small = box?.querySelectorAll<HTMLElement>("[data-thumb]")[at];
     if (!box || !small) return;
     const [b, s] = [box.getBoundingClientRect(), small.getBoundingClientRect()];
-    if (s.top < b.top + 8 || s.bottom > b.bottom - 8) box.scrollTop += s.top - b.top - (b.height - s.height) / 2;
+    // The first is always at the very top, never half hidden.
+    if (at === 0) box.scrollTop = 0;
+    else if (s.top < b.top + 8 || s.bottom > b.bottom - 8) box.scrollTop += s.top - b.top - (b.height - s.height) / 2;
   }, [at, view]);
 
   return (
