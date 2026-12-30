@@ -3,8 +3,9 @@
 import type { StudentNote } from "@/lib/student-notes";
 import { gradingNowText, whoText, type Together } from "@/lib/grading-together";
 import { NotesWhileGrading } from "@/app/ui/student-notes";
+import { useFreshOnBack } from "@/app/ui/fresh-on-return";
 import { useGradingNow } from "@/app/ui/grading-now";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { PassageView } from "@/app/ui/passage-view";
 import { QuestionText } from "@/app/ui/question-text";
@@ -21,13 +22,18 @@ import { KIND_LABEL } from "@/lib/question-types";
 import { num, parseScore, pointChoices } from "@/lib/grader";
 import { plainText } from "@/lib/question-pictures";
 import { gradeKey, gradingCards, isEmpty, leftOverall, leftText, questionName, sameGrade, type Grade, type Grades, type GradingCard, type GradingPaper, type GradingQuestion } from "@/lib/test-grading";
+import { failedElsewhere, newerThanPage, onSends, rememberSaved, sendingElsewhere, sendsElsewhere, type Copy, startSending, stopSending, warnBeforeLeaving } from "@/lib/latest-grade";
 import { gradeTestAnswer, gradeTestAnswerRubric } from "@/lib/test-actions";
 
 // "Grade answers" (docs/review/question-types.md, part 5): every answer to one
 // question, or everything by one student; points save as they're clicked.
 
+/** With what was given here since the page was read: a page read just before a save, and here only after it, has older points. */
+const latest = (grades: Grades, readAt: number): Grades => Object.fromEntries(Object.entries(grades).map(([k, g]) => [k, newerThanPage(k, readAt)?.grade ?? g]));
+
 type By = "question" | "student";
 
+/** As the page has them. */
 const gradesOf = (papers: GradingPaper[]): Grades =>
   Object.fromEntries(papers.flatMap((p) => p.answers.map((a) => [gradeKey(p.attemptId, a.questionId), { points: a.points, comment: a.comment, rows: a.rows, rowComments: a.rowComments, own: a.own }])));
 
@@ -36,6 +42,7 @@ export function GradeAnswers({
   activityId,
   questions,
   papers,
+  readAt,
   student = null,
   together,
   notes,
@@ -44,6 +51,8 @@ export function GradeAnswers({
   activityId: string;
   questions: GradingQuestion[];
   papers: GradingPaper[];
+  /** The server's clock, just before it read them. */
+  readAt: number;
   /** Opens on this student. */
   student?: string | null;
   /** More than one person grades this class. */
@@ -51,15 +60,22 @@ export function GradeAnswers({
   /** My notes to see while I grade, by student. */
   notes: Record<string, StudentNote[]>;
 }) {
-  const [grades, setGrades] = useState<Grades>(() => gradesOf(papers));
-  // Cards with a save on its way.
-  const [saving, setSaving] = useState<Record<string, boolean>>({});
-  // Back on this page after a score changed somewhere else: that card starts over from the new one.
+  useFreshOnBack();
+  const [grades, setGrades] = useState<Grades>(() => latest(gradesOf(papers), readAt));
+  /** This copy of the page. One left for a few others is dropped, and opens as a new one while the old one's save goes on. */
+  const [copy] = useState<Copy>(() => ({ own: 0 }));
+  const sends = useSyncExternalStore(onSends, () => sendsElsewhere(copy), () => 0);
+  // Back on this page after a score changed somewhere else, or a save from an older copy of it ended: that card starts
+  // over from the new one. Compared with what's on the screen each time the page was read, not with what it said last.
+  const rubrics = new Set(questions.filter((q) => q.rubric).map((q) => q.id));
   const [starts, setStarts] = useState<Record<string, number>>({});
   useFollow(
-    gradesOf(papers),
-    (now) => {
-      const changed = Object.keys(now).filter((k) => !saving[k] && !(k in grades && sameGrade(grades[k], now[k])));
+    { readAt, sends },
+    () => {
+      const now = latest(gradesOf(papers), readAt);
+      // A rubric's points come from its rows and own score.
+      const plain = (k: string, g: Grade) => (rubrics.has(k.split(".")[1]) ? { ...g, points: null } : g);
+      const changed = Object.keys(now).filter((k) => !(k in grades && sameGrade(plain(k, grades[k]), plain(k, now[k]))));
       if (!changed.length) return;
       setGrades((all) => ({ ...all, ...Object.fromEntries(changed.map((k) => [k, now[k]])) }));
       setStarts((all) => ({ ...all, ...Object.fromEntries(changed.map((k) => [k, (all[k] ?? 0) + 1])) }));
@@ -88,8 +104,6 @@ export function GradeAnswers({
 
   const paper = by === "student" ? papers[now] : null;
   const open = useGradingNow(activityId, paper?.studentId ?? null, together !== null);
-  /** Who gave each answer's points here, since the page opened. */
-  const [given, setGiven] = useState<Record<string, true>>({});
   const setWho = (p: GradingPaper) => whoText(together, p.settledBy) ?? "You";
   const nameOf = (p: GradingPaper) => [hide ? `Student ${papers.findIndex((x) => x.studentId === p.studentId) + 1}` : p.name, p.period, p.attempt].filter(Boolean).join(", ");
   const titleOf = (q: GradingQuestion) => questionName(q, plainText(q.prompt));
@@ -168,27 +182,29 @@ export function GradeAnswers({
             {paper?.settled && <p className="text-sm text-slate-700">{setWho(paper)} set a score for this whole paper, so it doesn&rsquo;t wait for these points.</p>}
           </div>
           <ul className="divide-y divide-slate-200">
-            {shown.map((c) => (
+            {shown.map((c) => {
+              const key = gradeKey(c.paper.attemptId, c.question.id);
+              const newer = newerThanPage(key, readAt, together?.me ?? null);
+              const elsewhere = sendingElsewhere(key, copy);
+              return (
               <Card
-                key={`${gradeKey(c.paper.attemptId, c.question.id)}:${starts[gradeKey(c.paper.attemptId, c.question.id)] ?? 0}`}
-                onSaving={(on) => {
-                  const key = gradeKey(c.paper.attemptId, c.question.id);
-                  setSaving((all) => ({ ...all, [key]: on }));
-                }}
+                key={`${key}:${starts[key] ?? 0}`}
+                me={together?.me ?? null}
+                waitFor={elsewhere}
+                problem={failedElsewhere(key, copy, grades[key])}
+                onSaving={(g) => startSending(key, g, copy)}
+                onSaved={(problem) => stopSending(key, problem)}
                 card={c}
                 head={question ? nameOf(c.paper) : titleOf(c.question)}
                 asked={!question}
                 note={question ? <NotesWhileGrading courseId={courseId} name={hide ? null : c.paper.name} notes={notes[c.paper.studentId]} /> : null}
-                who={whoText(together, given[gradeKey(c.paper.attemptId, c.question.id)] ? together?.me : c.answer.by)}
-                keys={c === keyed}
-                grade={grades[gradeKey(c.paper.attemptId, c.question.id)]}
-                onGrade={(g) => {
-                  const key = gradeKey(c.paper.attemptId, c.question.id);
-                  setGrades((all) => ({ ...all, [key]: g }));
-                  setGiven((all) => ({ ...all, [key]: true }));
-                }}
+                who={whoText(together, newer ? newer.by : c.answer.by)}
+                keys={c === keyed && !elsewhere}
+                grade={grades[key]}
+                onGrade={(g) => setGrades((all) => ({ ...all, [key]: g }))}
               />
-            ))}
+              );
+            })}
           </ul>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-3">
             <span className="text-sm text-slate-600">Points save as you click.</span>
@@ -237,6 +253,10 @@ function Card({
   grade,
   onGrade,
   onSaving,
+  onSaved,
+  me,
+  waitFor,
+  problem: goneProblem,
 }: {
   card: GradingCard;
   head: string;
@@ -250,7 +270,15 @@ function Card({
   keys: boolean;
   grade: Grade;
   onGrade: (g: Grade) => void;
-  onSaving: (on: boolean) => void;
+  /** Given, and on its way. */
+  onSaving: (g: Grade) => void;
+  /** It's in, or `tried` isn't. */
+  onSaved: (problem?: { tried: Grade; message: string }) => void;
+  me: string | null;
+  /** An older copy of this page is still saving this answer's points. */
+  waitFor: boolean;
+  /** Points given on an older copy of this page didn't save. */
+  problem: string | null;
 }) {
   const choices = pointChoices(answer.max);
   const [typed, setTyped] = useState(grade.points === null ? "" : num(grade.points));
@@ -277,7 +305,7 @@ function Card({
   /** `wait`: typing, so it's saved a moment after the last letter. */
   function save(g: Grade, wait = false) {
     onGrade(g);
-    onSaving(true);
+    onSaving(g);
     if (later.current) clearTimeout(later.current);
     later.current = null;
     waitingToSend.current = wait ? g : null;
@@ -299,6 +327,8 @@ function Card({
       next.current = null;
       let problem: string | undefined;
       let elsewhere: Grade | undefined;
+      let at: number | undefined;
+      let by: string | null = null;
       let points: number | null = now.points;
       try {
         const r = rubric
@@ -306,15 +336,26 @@ function Card({
           : await gradeTestAnswer(paper.attemptId, question.id, now.points, now.comment, seen.current);
         problem = r.error;
         elsewhere = r.now;
+        at = r.at;
+        by = r.by ?? null;
         if ("points" in r) points = (r.points as number | null | undefined) ?? null;
       } catch {
         problem = "Couldn't save. Check your connection and try again.";
         unanswered.current = [...unanswered.current.slice(-9), now];
       }
-      if (elsewhere) await putIn(now, elsewhere);
+      if (problem && !elsewhere && !next.current && waitingToSend.current) {
+        // Typed meanwhile: that's tried at once, so what's on the page is what gets saved.
+        next.current = waitingToSend.current;
+        waitingToSend.current = null;
+      }
+      if (elsewhere) {
+        if (at !== undefined) rememberSaved(gradeKey(paper.attemptId, question.id), elsewhere, at, by);
+        await putIn(now, elsewhere);
+      }
       else if (!problem) {
         kept.current = now;
         seen.current = { ...now, points };
+        if (at !== undefined) rememberSaved(gradeKey(paper.attemptId, question.id), seen.current, at, me);
         unanswered.current = [];
       }
       else if (!next.current) {
@@ -325,12 +366,13 @@ function Card({
         setError(problem);
         setState("failed");
         busy.current = false;
-        onSaving(false);
+        onSaved({ tried: now, message: problem });
         return;
       }
     }
     busy.current = false;
-    onSaving(false);
+    // Typed since, and not sent yet: still on its way.
+    if (!waitingToSend.current) onSaved();
     setState("saved");
   }
   /**
@@ -364,6 +406,7 @@ function Card({
     next.current = mine ? here : null;
     waitingToSend.current = null;
     onGrade(here);
+    onSaving(here);
     setTyped(here.points === null ? "" : num(here.points));
     if (here.comment) setOpen(true);
     setComment((c) => (!mine || c.trim() === sent.comment ? here.comment : c));
@@ -386,6 +429,14 @@ function Card({
       setState("idle");
     }
   }
+  // Still in a box that hasn't been left: a reload would lose it.
+  const typedNow = parseScore(typed, answer.max);
+  const inBox = comment.trim() !== grade.comment.trim() || (!rubric && (!typedNow.ok || typedNow.value !== grade.points));
+  const boxKey = `${gradeKey(paper.attemptId, question.id)}:box`;
+  useEffect(() => {
+    warnBeforeLeaving(boxKey, inBox);
+    return () => warnBeforeLeaving(boxKey, false);
+  }, [boxKey, inBox]);
   const share = rubric ? rubricShare(rubric, grade.rows, answer.max) : null;
   /** The points once every row is scored: the teacher's own, else the rubric's. */
   const withRubric = (g: Grade): Grade => {
@@ -411,7 +462,7 @@ function Card({
         )}
         <AnswerPages pages={paper.pages.filter((p) => p.questionId === (onPaper ? null : question.id))} who={head} />
       </div>
-      <div className="space-y-3">
+      <fieldset className="min-w-0 space-y-3" disabled={waitFor}>
         {rubric ? (
           <div className="overflow-hidden rounded-lg border border-itemline" role="group" aria-label={`Rubric for ${head}`}>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-itemline bg-gray px-4 py-2">
@@ -488,7 +539,7 @@ function Card({
         <p className="flex min-h-5 flex-wrap items-center gap-x-3 text-sm">
           {waiting ? <span className="text-slate-600">To grade</span> : grade.points === null && isEmpty(question, answer.given) && <span className="text-slate-600">Counts as 0</span>}
           {who && grade.points !== null && <span className="text-slate-600" data-testid="scored-by">Graded by {who === "You" ? "you" : who}</span>}
-          <SavedCheck state={state} error={error} />
+          {waitFor ? <span className="text-slate-600">Saving…</span> : state === "idle" && goneProblem ? <SavedCheck state="failed" error={goneProblem} /> : <SavedCheck state={state} error={error} />}
         </p>
         {open ? (
           <div>
@@ -514,7 +565,7 @@ function Card({
             Add a comment
           </button>
         )}
-      </div>
+      </fieldset>
     </li>
   );
 }

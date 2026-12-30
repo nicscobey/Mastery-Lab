@@ -4,8 +4,8 @@ import Link from "next/link";
 import { EmptyLine, HomePanel, NavyTag, RowList, homeLink } from "@/app/ui/home/panels";
 import { longDay } from "@/app/ui/home/times";
 import { useNow } from "@/app/ui/use-now";
-import { clockRange, todayText, todaysPeriods, worksToday, type DatedWork, type DayPeriod } from "@/lib/home-items";
-import { classPath } from "@/lib/paths";
+import { clockRange, stillOpen, todayText, todaysPeriods, worksToday, type DatedWork, type DayPeriod } from "@/lib/home-items";
+import { STILL_OPEN, classPath } from "@/lib/paths";
 
 /** "Tuesday, November 17 · 5 classes today". */
 export function DayLine({ periods }: { periods: DayPeriod[] }) {
@@ -29,6 +29,7 @@ export function TodayPanel({ periods, work, order }: { periods: DayPeriod[]; wor
   const times = shown.some((p) => p.startsAt);
   const someWithout = periods.some((p) => !p.hasTimes);
   const t = now?.getTime() ?? 0;
+  const open = now ? stillOpen(work, now).length : 0;
   return (
     <HomePanel title="Today" order={order} testId="home-today">
       {shown.length === 0 ? (
@@ -80,6 +81,14 @@ export function TodayPanel({ periods, work, order }: { periods: DayPeriod[]; wor
             );
           })}
         </RowList>
+      )}
+      {open > 0 && (
+        <p className="border-t border-itemline px-4 py-2.5 text-sm text-slate-700" data-testid="still-open-line">
+          {open === 1 ? "1 quiz or test from earlier days is" : `${open} quizzes and tests from earlier days are`} still open.{" "}
+          <Link href={STILL_OPEN} className={homeLink}>
+            {open === 1 ? "See it" : "See them"}
+          </Link>
+        </p>
       )}
       {someWithout && (
         <p className="border-t border-itemline px-4 py-2.5 text-sm text-slate-700">

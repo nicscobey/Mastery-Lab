@@ -8,6 +8,7 @@ import { isSheetId } from "@/lib/reference-sheets/registry";
 import { richToPlain, sanitizeRich } from "@/lib/rich-text-levels";
 import { checkRubricUse } from "@/lib/rubric";
 import { SPEEDS } from "@/lib/videos";
+import { atMostTwoDecimals } from "@/lib/two-decimals";
 
 // What a teacher can set on each kind of work, checked and cleaned on the
 // server before the database checks it again. Used by each item's own autosave
@@ -123,7 +124,7 @@ export function cleanHandInSettings(settings: unknown): Cleaned {
       if (html.length > INSTRUCTIONS_MAX_LENGTH) return { error: "These instructions are too long to save. Shorten them, or put the long part in a resource.", retry: false };
       clean.instructions_html = instructionsHasContent(html) ? html : "";
     } else if (key === "points") {
-      if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 1000 || Math.round(value * 100) !== value * 100) {
+      if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 1000 || !atMostTwoDecimals(value)) {
         return { error: "Use a number of points from 0.01 to 1000.", retry: false };
       }
       clean.points = value;

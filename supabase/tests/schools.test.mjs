@@ -88,6 +88,21 @@ test('notes, their answer keys and what a student writes on them stay at their s
     await rejects(call(me.student, 'save_my_notes($1, $2::jsonb)', [other.notes, JSON.stringify([{ slide: other.slide, fills: [], written: 'x' }])]), '42501');
     await rejects(call(me.teacher, 'rename_notes($1, $2)', [other.notes, 'x']), '42501');
   }
+  // The teacher's own handout and answer key in place of the ones made here.
+  const own = (part, source) => call(B.teacher, 'save_notes_part($1, $2, $3::jsonb)', [B.notes, part, JSON.stringify(source)]);
+  const ownSeen = async (uid) => (await s.as(uid, "select part from public.note_parts where note_id = $1 and google_id like 'd:own%' order by part", [B.notes])).map((r) => r.part);
+  for (const part of ['student', 'finished']) await own(part, { provider: 'docs', google_id: `d:own${part}000000001`, sharing: 'open' });
+  // An observer's page asks for what their student can read.
+  const family = async (uid) => JSON.stringify(await call(uid, "family_reading($1, $2, 'notes', $3)", [B.student, B.course.courseId, B.notes]).catch((e) => (assert.equal(e.code, '42501'), null)) ?? null).match(/d:own[a-z]+/g) ?? [];
+  for (const uid of [B.teacher, B.student]) assert.deepEqual(await ownSeen(uid), ['finished', 'student']);
+  assert.deepEqual((await family(B.observer)).sort(), ['d:ownfinished', 'd:ownstudent']);
+  assert.deepEqual(await family(A.observer), []);
+  for (const uid of [A.admin, A.teacher, A.both, A.student, A.observer]) assert.deepEqual(await ownSeen(uid), []);
+  await call(B.admin, 'save_school_choices($1::jsonb)', [JSON.stringify({ ...CHOICES, observers_on: false })]);
+  assert.deepEqual([await ownSeen(B.observer), await family(B.observer)], [[], []]);
+  assert.deepEqual(await ownSeen(B.student), ['finished', 'student']);
+  await call(B.admin, 'undo_school_choices()');
+  for (const part of ['student', 'finished']) await own(part, { provider: 'made' });
   // Observers off: neither the handout nor the answer key, nor its video. The student keeps both.
   const videos = async (uid) => (await s.as(uid, 'select title from public.note_videos where note_id = $1', [B.notes])).length;
   assert.equal(await videos(B.observer), 1);
@@ -171,9 +186,11 @@ test('a teacher at two schools works in one at a time, and changes between them'
   const { attempt_id: left } = await call(rui, 'start_assessment_attempt($1, null, gen_random_uuid())', [quizGiven]);
   for (const [kind, detail] of [['left', '{"reason": "tab_hidden"}'], ['returned', '{}']]) await call(rui, 'record_assessment_event($1, $2, now(), $3::jsonb)', [left, kind, detail]);
   const stuck = async () => (await call(osei, 'students_waiting_to_get_in()')).students.map((x) => x.attempt_id);
-  assert.deepEqual(await stuck(), [left]);
+  // And the quiz itself, on Home.
+  const onHome = async () => (await s.as(osei, "select title from public.teacher_dated_work() where kind = 'test'")).map((r) => r.title);
+  assert.deepEqual([await stuck(), await onHome()], [[left], ['Left']]);
   await call(osei, 'choose_school($1)', [A.school]);
-  assert.deepEqual(await stuck(), []);
+  assert.deepEqual([await stuck(), await onHome()], [[], []]);
   await call(osei, 'choose_school($1)', [B.school]);
   // Copying from one school to the other isn't possible.
   await rejects(call(osei, 'copy_class($1, $2)', [lake.courseId, oak.courseId]), '22023', 'another school');

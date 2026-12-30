@@ -153,8 +153,8 @@ same step.
   each is about is in `lib/library/lesson-notes.ts`. **The slides aren't in this
   repository**, as for practice: they're in `private.library_notes`, loaded by a SQL
   file kept with the project's own files.
-- Its page shows every slide with its answer and teaching notes, and the handout as
-  students get it.
+- Its page shows every slide as the class sees it, with its teaching notes under it, and
+  the handout and answer key as the pages they print on: the same view as in a class.
 - **They become the class's own notes made here**, hidden from students, with nobody
   given the answer key. The teacher can change, move, add and take out slides.
 - Adding a lesson has "Its notes", **not ticked**: a lesson already teaches a

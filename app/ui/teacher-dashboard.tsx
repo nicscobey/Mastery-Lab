@@ -7,7 +7,8 @@ import { GuidedTour } from "@/app/ui/guided-tour";
 import { NeedsAttention } from "@/app/ui/home/attention";
 import { MovedToYou } from "@/app/ui/home/moved-classes";
 import { EmptyLine, HomeColumns, HomePanel, SeeAll, rowLink } from "@/app/ui/home/panels";
-import { ComingUp, HappeningNow } from "@/app/ui/home/teacher-work";
+import { HappeningNow } from "@/app/ui/home/happening-now";
+import { ComingUp } from "@/app/ui/home/teacher-work";
 import { Greeting, PostedAt } from "@/app/ui/home/times";
 import { DayLine, TodayPanel } from "@/app/ui/home/today";
 import { PlusIcon } from "@/app/ui/icons";
@@ -93,7 +94,7 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
         <HomeColumns
           main={
             <>
-              <HappeningNow work={work} now={now} order={1} />
+              <HappeningNow work={work.filter((w) => isLive(w, now))} order={1} />
               <TodayPanel periods={day} work={work} order={2} />
               <HomeGrading rows={grading} />
               <ComingUp items={comingUp(work, now)} order={5} />

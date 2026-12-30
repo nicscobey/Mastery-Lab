@@ -2,19 +2,23 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Handout } from "@/app/ui/handout";
-import { PrintNow } from "@/app/ui/print-now";
-import { RichContent } from "@/app/ui/rich-content";
-import { OverPage } from "@/app/ui/over-page";
+import { PrintNotes } from "@/app/ui/print-notes";
+import { PrintedSlide } from "@/app/ui/printed-slide";
 import { requireUser } from "@/lib/auth";
 import { emptyHandout } from "@/lib/made-notes";
 import { getMadePage, getMyWriting, getNotesToOpen, getSlides } from "@/lib/notes-data";
+import { printNotesPath } from "@/lib/paths";
 
 export const metadata: Metadata = {
   title: "Print notes",
 };
 
 type Part = "student" | "finished" | "slides";
-const NAME: Record<Part, string> = { student: "Handout", finished: "Answer key", slides: "Slides" };
+const PARTS: { id: Part; label: string }[] = [
+  { id: "student", label: "Handout" },
+  { id: "finished", label: "Answer key" },
+  { id: "slides", label: "Slides, 2 a page" },
+];
 
 // Notes made here, on paper (docs/made-notes-design.md). Whoever may read a
 // page may print it; the slides, with every word, are only for teachers.
@@ -30,48 +34,20 @@ export default function PrintNotesPage({ params, searchParams }: PageProps<"/pri
 
 async function Paper({ noteId, part }: { noteId: string; part: Part }) {
   const user = await requireUser();
-  const n = part === "slides" ? await getNotesToOpen(noteId, user) : null;
+  const n = await getNotesToOpen(noteId, user);
   const page = part === "slides" ? null : await getMadePage(noteId, part);
   const deck = part === "slides" && n?.isTeacher ? await getSlides(noteId) : null;
   if (!page && !deck?.slides.length) notFound();
   // A student's handout has what they typed on it.
   const writing = page && part === "student" && user.roles.includes("student") ? await getMyWriting(page) : undefined;
   const title = page?.title ?? n!.title;
+  // Its teacher picks here; a student or an observer comes for one page.
+  const choices = PARTS.filter((p) => p.id === part || (n?.isTeacher && n.parts.some((x) => x.part === p.id && x.made)));
   return (
-    <>
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-6 py-3 print:hidden">
-        <p className="min-w-0 flex-1 text-sm text-slate-700">
-          <span className="font-semibold text-slate-900">{title}</span>: {NAME[part].toLowerCase()}
-        </p>
-        <PrintNow label="Print or save as PDF" />
-        <OverPage />
-      </div>
-      <main className="mx-auto max-w-[10in] px-6 py-8 text-black print:max-w-none print:p-0">
-        <h1 className="sr-only">
-          {title}: {NAME[part].toLowerCase()}
-        </h1>
-        {page && (emptyHandout(page.parts) ? <p>There’s nothing on this page yet.</p> : <Handout title={title} parts={page.parts} files={page.files} answers={part === "finished"} writing={writing} print />)}
-        {deck && (
-          <ol className="space-y-4">
-            {deck.slides.map((s, i) => (
-              <li key={s.id} className="break-inside-avoid rounded border border-black p-4" data-testid="printed-slide">
-                <p className="text-sm">
-                  {i + 1}
-                  {s.section && ` · ${s.section}`}
-                </p>
-                {s.title && <h2 className="mb-2 text-lg font-bold">{s.title}</h2>}
-                <RichContent html={s.html} files={deck.files} print />
-                {s.answer && (
-                  <div className="handout-answer">
-                    <p className="font-bold">Answer</p>
-                    <RichContent html={s.answer} files={deck.files} print />
-                  </div>
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
-      </main>
-    </>
+    <PrintNotes title={title} choices={choices.map((p) => ({ label: p.label, href: printNotesPath(noteId, p.id), here: p.id === part }))} look={deck ? "" : undefined}>
+      {page && (emptyHandout(page.parts) ? <p>There’s nothing on this page yet.</p> : <Handout title={title} parts={page.parts} files={page.files} answers={part === "finished"} writing={writing} print />)}
+      {deck &&
+        deck.slides.map((s, i) => <PrintedSlide key={s.id} slide={s} files={deck.files} notes={title} place={i + 1} count={deck.slides.length} />)}
+    </PrintNotes>
   );
 }

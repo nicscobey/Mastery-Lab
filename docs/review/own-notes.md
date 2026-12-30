@@ -1,7 +1,7 @@
 # Notes from a teacher's own files: review (Dec 28, 2026)
 
 Branch `claude/own-notes`, on `claude/next-release` (4f08e52). How it works: `docs/notes-design.md`.
-Migration `20271214223000_mastery_lab_notes.sql` (December 14, 2027, 22:30). **Not live.** Nic approved
+Migration `20271214223000_mastery_lab_notes.sql` (December 14, 2027, 22:30). **Live since Dec 29, 2026** (release 8, `394838da`). Nic approved
 the drawings and building it on Dec 28; that isn't a yes to go live.
 
 ## Decisions I made

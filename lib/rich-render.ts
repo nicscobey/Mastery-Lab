@@ -127,6 +127,8 @@ export type PictureOptions = {
   blank?: (n: number) => string;
   /** How a line on notes' handout is drawn, by its place from 0 and its length in letters: a box to type in, or what was typed. */
   fill?: (n: number, width: number) => string;
+  /** Notes' words to fill in are open: on a slide, where they're covered otherwise. */
+  open?: boolean;
 };
 
 /** A blank where nothing fills it in: a line, and a slot a page can put a box or menu in. */
@@ -163,7 +165,7 @@ function drawPicture(id: string, o: PictureOptions): string {
 export const fillBox = (n: number, width: number, value: string) =>
   `<input type="text" class="fill-box" data-fill-box maxlength="200" autocomplete="off" aria-label="Blank ${n + 1}" style="width: ${width + 3}ch" value="${escapeAttr(value)}">`;
 /** What a student typed there, for paper. */
-export const fillTyped = (width: number, value: string) => `<span class="fill-line" style="min-width: ${width}ch">${escapeText(value)}</span>`;
+export const fillTyped = (width: number, value: string) => `<span class="fill-line fill-typed" style="min-width: ${width}ch">${escapeText(value)}</span>`;
 
 /** Sanitized HTML ready for the page: embeds as frames, math drawn, question pictures from their signed links. */
 export function renderRich(html: string | null | undefined, level: RichLevel, math?: MathRenderer, pictures?: PictureOptions): string {
@@ -194,6 +196,6 @@ export function renderRich(html: string | null | undefined, level: RichLevel, ma
     .replace(/<span data-fill="(\d+)"><\/span>/g, (_, n: string) =>
       pictures?.fill ? pictures.fill(fills++, Number(n)) : `<span class="fill-line" style="width: ${n}ch"><span class="sr-only">blank</span></span>`,
     )
-    .replace(/<span data-fill>/g, '<span class="fill-word">')
+    .replace(/<span data-fill>/g, `<span class="fill-word${pictures?.open ? " open" : ""}">`)
     .replace(/<span data-blank="(\d+)"><\/span>/g, (_, n: string) => (pictures?.blank ?? blankSlot)(Number(n)));
 }

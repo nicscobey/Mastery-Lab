@@ -41,3 +41,8 @@ test("a name with a full stop or a question mark in it loses no words", () => {
     for (const word of message.split(/\s+/)) assert.ok(`${w.title} ${w.body}`.includes(word), `${word} in ${message}`);
   }
 });
+
+test("a question mark inside a quoted name doesn't end the question", () => {
+  assert.deepEqual(confirmWords("Close “Why bond? Quiz 1” in Period 2 now? Nobody can start it.", "Close now"), { title: "Close “Why bond? Quiz 1” in Period 2 now?", body: "Nobody can start it." });
+  assert.deepEqual(confirmWords("Delete “Why bond?” Its questions go too.", "Delete"), { title: "Delete “Why bond?”", body: "Its questions go too." });
+});

@@ -1,24 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
-import { RichContent } from "@/app/ui/rich-content";
-import { blanksIn, isTitleSlide, slideName, type Slide } from "@/lib/made-notes";
+import { SlideOnScreen, stepsOf } from "@/app/ui/slide-view";
+import type { Slide } from "@/lib/made-notes";
 import type { FileMap } from "@/lib/rich-render";
 
 // Notes made here, on the class's screen (docs/made-notes-design.md). Next
 // fills in one blank at a time, then a question's answer, then goes to the
 // next slide. Teaching notes are never on until the teacher asks, and say
 // that the class can see them.
-
-const BIGGEST = 44;
-const SMALLEST = 18;
-/** The smallest that keeps a centered line, such as an equation, on one line. Smaller than this, it wraps. */
-const ONE_LINE = 28;
-
-/** Everything Next goes through on a slide: its blanks, then a question's answer. */
-const stepsOf = (s: Slide) => blanksIn(s.html) + (s.kind === "question" && s.answer ? blanksIn(s.answer) + 1 : 0);
 
 export function PresentNotes({ title, slides, files, back }: { title: string; slides: Slide[]; files: FileMap; back: string }) {
   const [at, setAt] = useState(0);
@@ -122,84 +114,6 @@ export function PresentNotes({ title, slides, files, back }: { title: string; sl
           {full ? "Leave full screen" : "Full screen"}
         </button>
       </nav>
-    </div>
-  );
-}
-
-function SlideOnScreen({ slide: s, step, files, notes }: { slide: Slide; step: number; files: FileMap; notes: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const cover = isTitleSlide(s);
-  const blanks = blanksIn(s.html);
-  const answer = s.kind === "question" && s.answer && step > blanks;
-
-  // The first `step` words to fill in are open. The answer itself takes one press before its own.
-  useLayoutEffect(() => {
-    const words = [...(box.current?.querySelectorAll(".fill-word") ?? [])];
-    words.forEach((w, i) => {
-      const place = i < blanks ? i + 1 : i + 2;
-      w.classList.toggle("open", place <= step);
-      w.classList.toggle("now", place === step);
-      if (place <= step) w.removeAttribute("aria-hidden");
-      else w.setAttribute("aria-hidden", "true");
-    });
-  }, [s, step, blanks, answer]);
-
-  // As big as fits, once more when a picture arrives or the window changes.
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const fit = () => {
-      const fits = (size: number) => {
-        el.style.fontSize = `${size}px`;
-        const wide = el.classList.contains("one-line") ? ".ta-center, table" : "table";
-        const across = [...el.querySelectorAll(wide)].every((line) => line.scrollWidth <= line.clientWidth + 1);
-        return across && el.scrollHeight <= el.clientHeight + 1;
-      };
-      el.classList.add("one-line");
-      const oneLine = fits(ONE_LINE);
-      if (!oneLine) el.classList.remove("one-line");
-      let low = oneLine ? ONE_LINE : SMALLEST;
-      let high = BIGGEST;
-      while (low < high) {
-        const mid = Math.ceil((low + high) / 2);
-        if (fits(mid)) low = mid;
-        else high = mid - 1;
-      }
-      el.style.fontSize = `${low}px`;
-    };
-    fit();
-    // Math has letters of its own, which can come a moment later.
-    void document.fonts?.ready.then(() => el.isConnected && fit());
-    const seen = new ResizeObserver(fit);
-    seen.observe(el);
-    el.addEventListener("load", fit, true);
-    return () => {
-      seen.disconnect();
-      el.removeEventListener("load", fit, true);
-    };
-  }, [s, answer]);
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col" role="group" aria-label={slideName(s)} data-testid="present-slide">
-      {!cover && <p className="present-bar">{s.section || notes}</p>}
-      <div ref={box} className={`min-h-0 flex-1 overflow-y-auto ${cover ? "present-cover" : "px-[3vw] py-[3vh] sm:px-[5vw]"}`}>
-        {s.title && <h2 className={cover ? "" : "present-title"}>{s.title}</h2>}
-        {cover ? (
-          <div className="present-panel">
-            <RichContent html={s.html} files={files} />
-          </div>
-        ) : (
-          <RichContent html={s.html} files={files} />
-        )}
-        {answer && (
-          <div className="present-answer" data-testid="present-answer">
-            <p className="present-answer-tab">
-              <span aria-hidden="true">✓ </span>Answer
-            </p>
-            <RichContent html={s.answer} files={files} />
-          </div>
-        )}
-      </div>
     </div>
   );
 }

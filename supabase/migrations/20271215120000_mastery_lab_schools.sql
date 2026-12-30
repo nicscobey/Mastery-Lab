@@ -3218,7 +3218,7 @@ end;
 $$;
 
 create or replace function public.teacher_dated_work()
-returns TABLE(kind text, activity_id uuid, item_id uuid, assignment_id uuid, course_id uuid, course_name text, class_id uuid, period text, title text, lab_id text, test_kind text, opens_at timestamp with time zone, due_at timestamp with time zone, questions integer, total integer, done integer, working integer, left_name text, left_at timestamp with time zone)
+returns TABLE(kind text, activity_id uuid, item_id uuid, assignment_id uuid, course_id uuid, course_name text, class_id uuid, period text, title text, lab_id text, test_kind text, opens_at timestamp with time zone, due_at timestamp with time zone, questions integer, total integer, done integer, working integer, left_name text, left_at timestamp with time zone, test_due_at timestamp with time zone, own_dates jsonb)
 language plpgsql
 stable
 security definer
@@ -3260,11 +3260,32 @@ begin
         join public.assessments t on t.id = aa.assessment_id and t.archived_at is null
         join public.activities act on act.assessment_id = t.id
        where (aa.teacher_id = v_uid and not coalesce(aa.class_id = any ((select private.given_away_class_ids())::uuid[]), false) or aa.class_id = any (private.home_class_ids())) and aa.archived_at is null
-         and (aa.closes_at > now() - interval '1 day' or aa.closes_at is null)
+         and (aa.closes_at > now() - interval '1 day' or aa.closes_at is null
+              or exists (select 1 from public.assessment_attempts x
+                          where x.assignment_id = aa.id and x.status = 'in_progress' and not x.practice
+                            and x.paused_at is null and x.deadline_at > now())
+              or exists (select 1 from public.assessment_student_settings s
+                          where s.assignment_id = aa.id and s.closes_at > now() and s.opens_at < now() + interval '1 day'))
     )
     select i.kind, i.activity_id, i.item_id, i.assignment_id, co.id, co.name, c.id, coalesce(nullif(btrim(c.section), ''), c.name), i.title, i.lab_id,
            i.test_kind, i.opens_at, i.due_at, i.questions, n.total, n.done, n.working,
-           case when n.working > 0 then l.name end, case when n.working > 0 then l.at end
+           case when n.working > 0 then l.name end, case when n.working > 0 then l.at end,
+           case when i.kind = 'test' then (select coalesce(d.due_at, d.closes_at) from public.assessment_assignments d where d.id = i.assignment_id) end,
+           case when i.kind = 'test' then (
+             select jsonb_agg(distinct jsonb_build_object('opens_at', s.opens_at, 'due_at', coalesce(s.due_at, s.closes_at), 'closes_at', s.closes_at))
+               from public.assessment_student_settings s
+               join public.class_enrollments oe on oe.class_id = s.class_id and oe.student_id = s.student_id and oe.status = 'active'
+               join public.assessment_assignments oa on oa.id = s.assignment_id
+              where s.assignment_id = i.assignment_id and s.closes_at > now() and s.opens_at < now() + interval '1 day'
+                and not private.is_test_student(s.student_id)
+                and private.is_given(s.assignment_id, s.student_id)
+                and not exists (select 1 from public.excused_work ew where ew.activity_id = i.activity_id and ew.student_id = s.student_id)
+                and not exists (select 1 from public.assessment_attempts x
+                                 where x.assignment_id = s.assignment_id and x.student_id = s.student_id and x.status <> 'in_progress' and not x.practice and x.started_at >= s.opens_at)
+                and (oa.attempts_allowed is null
+                     or private.test_attempts_used(s.assignment_id, s.student_id) < greatest(oa.attempts_allowed, s.attempts_allowed)
+                     or exists (select 1 from public.assessment_attempts x
+                                 where x.assignment_id = s.assignment_id and x.student_id = s.student_id and x.status = 'in_progress' and not x.practice))) end
       from items i
       join public.classes c on c.id = i.class_id and c.archived_at is null
       join public.courses co on co.id = c.course_id and co.archived_at is null and co.closed_at is null and co.school_id <> all ((select private.schools_aside())::uuid[]) and co.school_year = private.current_school_year()

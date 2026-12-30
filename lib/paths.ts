@@ -18,6 +18,8 @@ const withQuery = (path: string, query: Record<string, string | null | undefined
 export const needsAttentionPath = (courseId?: string | null) => withQuery("/needs-attention", { class: courseId });
 export const NEEDS_GRADING = "/needs-grading";
 export const COMING_UP = "/coming-up";
+/** Quizzes and tests still open after their days. */
+export const STILL_OPEN = "/still-open";
 /** All of a student's work, beyond what Home shows. */
 export const MY_WORK = "/my-work";
 /** A student's grade in every class over time, on one graph. `from`: the class they came from, for the way back. */

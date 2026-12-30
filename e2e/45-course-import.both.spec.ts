@@ -156,7 +156,8 @@ test("combining the small skills makes practices ready; Undo puts them back", as
 test("a wrong file says what to do, and the next try works", async ({ page, browserName }) => {
   const id = newClass(`Kitchen wrong ${browserName}`);
   await ready(page, id);
-  const alert = page.getByRole("alert").filter({ hasText: /./ });
+  // In the page itself: Next.js keeps the page's title for screen readers in an alert of its own, outside it.
+  const alert = page.getByRole("main").getByRole("alert");
   await pick(page, { name: "essay.imscc", mimeType: "application/octet-stream", buffer: Buffer.from("just some text, not a course") });
   await expect(alert).toContainText("isn't a Canvas course export");
   // It opens in the browser, and the server refuses what's inside.

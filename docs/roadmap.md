@@ -130,9 +130,26 @@ stages in order.
   a newer one to the same question is saved, the older one replaces it, and the page still shows
   the newer. Very rare: the page stops waiting for an answer after 20 seconds. Keep whichever was
   given last. Needs a database change (found Dec 29, 2026, while testing release 9).
+- [ ] **Points whose reply is lost while you're several pages away:** the points are saved, but back on
+  Grade answers it shows the old ones and "Couldn't save", and the next click asks to "Save over
+  the newer score", as if someone else had given it. Nothing is lost, and either answer works.
+  Look at what's saved before saying it failed (found Dec 30, 2026, testing `claude/points-stay-2`).
 - [ ] **Time added at 0:00 on a very slow connection** (same day): with live messages off and every
   reply taking a minute, it may not be heard before the quiz is handed in. The server would have
   to check, which needs a database change.
+- [ ] **Quizzes on Home only on their days: four small leftovers** (found Dec 29, 2026, in the
+  recheck; `docs/review/tests-on-their-days.md`). Nothing is lost or closed by mistake in any.
+  - [ ] Live view: Close now can still be pressed while it asks who is working. Two presses on a slow
+    connection leave a second "Close this quiz?" box after the quiz has closed. The other two
+    pages turn the button off meanwhile.
+  - [ ] Another attempt with no new dates, inside a make-up's dates the student has already used
+    once, isn't on Home until they begin.
+  - [ ] A make-up whose due day has passed, but whose grade locks later, isn't on Home or in the ones
+    still open until they begin.
+  - [ ] Signed out in another tab, Close now says "Check your connection". It should say to sign in.
+- [x] **Notes and the editor: small leftovers** (built Dec 30, 2026, `claude/notes-small-fixes`, not live): Undo lit too
+  soon, a student told that the handout was swapped, the print page on the narrowest phones, jumps past long slides, the
+  cursor on a long slide, and long slides on several sheets (`docs/review/notes-small-fixes.md`).
 
 ### More than one school
 
@@ -856,7 +873,7 @@ Nic wants a phone app here for eventually. In this order:
 
 - [ ] **Bones, with the key parts of each** (Nic, 2026-12-28) on the dissection table. The shoulder
   and arm, the hip and leg, the spine and chest, and the skull are built (`docs/labs/dissection-lab.md`,
-  not live yet).
+  live since 2026-12-29).
 
 - [ ] **Every major part of a college human anatomy course** (Nic, 2026-12-28) on the dissection
   table. Order, free models and gaps: https://claude.ai/artifact/5gwWkescSG8sQXLGjAMeEg
@@ -871,7 +888,7 @@ Nic wants a phone app here for eventually. In this order:
   Nic's direction (2026-12-27): it should feel like a dissection table. Zoom in on one region
   (abs, upper arm, forearm, legs), peel its muscles back layer by layer, and practice each one's
   name, action, origin and insertion. The demo now does this for the abs.
-  **Built 2026-12-28, not live yet:** the dissection table with the abs, upper arm, forearm,
+  **Built 2026-12-28, live since 2026-12-29:** the dissection table with the abs, upper arm, forearm,
   thigh and lower leg (`docs/labs/dissection-lab.md`).
 
 ## New ideas (2026-12-24)

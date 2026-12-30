@@ -6,21 +6,22 @@ import { useState, type ReactNode } from "react";
 import { MoreMenu } from "@/app/ui/assessment-after";
 import { Card } from "@/app/ui/card";
 import { askConfirm } from "@/app/ui/confirm";
-import { primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
-import { GoogleFrame } from "@/app/ui/google-frame";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { Message } from "@/app/ui/message";
-import { ChangePart, GOOGLE_STEPS, PartStatus, ShareHelp } from "@/app/ui/notes-files";
+import { ChangePart } from "@/app/ui/notes-files";
 import { AnswerKeyButtons, AnswerKeyPopUp, PeriodsButton, PeriodsPopUp, PresentButton } from "@/app/ui/notes-give";
-import { MadeNotes } from "@/app/ui/made-notes";
+import { MadeNotes, type NotesViewId } from "@/app/ui/made-notes";
+import { NotesView, usePlaces, type NotesViewChoice } from "@/app/ui/notes-view";
+import { OwnPart } from "@/app/ui/notes-own-part";
 import { VideosCard } from "@/app/ui/notes-videos-card";
 import { SavedCheck, SaveStatusProvider, useAutosave } from "@/app/ui/save-status";
 import { ToastProvider } from "@/app/ui/toast";
 import { useTransition } from "@/app/ui/use-transition";
-import { editUrl, forStudents as hasForStudents, givenWords, googleKind, hasAnswers, hasHandout, NOBODY, notYetWords, periodNames, notesFilePath, PARTS, partStatus, presentHref, removedNotes, seenWords, whoIsSet, type NotesPart, type NotesVideo, type PartName } from "@/lib/notes";
+import { forStudents as hasForStudents, givenWords, hasAnswers, hasHandout, NOBODY, notYetWords, periodNames, PARTS, partStatus, presentHref, removedNotes, seenWords, whoIsSet, type NotesPart, type NotesVideo, type PartName, videoStatus } from "@/lib/notes";
 import { checkNotesPart, renameNotes, saveNotesPart, type NotesResult } from "@/lib/notes-actions";
 import type { Slide } from "@/lib/made-notes";
 import { classUnitsPath, studentNotesPath } from "@/lib/paths";
-import { fileKindText, fileSizeText, type FileMap } from "@/lib/rich-render";
+import type { FileMap } from "@/lib/rich-render";
 import { LINK_TITLE_MAX } from "@/lib/unit-links";
 import { removeUnitNote } from "@/lib/unit-note-actions";
 import { hideItems, showItems } from "@/lib/visibility-actions";
@@ -62,6 +63,8 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
   const router = useRouter();
   const [name, setName] = useState(title);
   const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<NotesViewId>(() => PARTS.find((p) => parts.some((x) => x.part === p.id))?.id ?? (videos.length > 0 ? "videos" : "slides"));
+  const places = usePlaces();
   const [changing, setChanging] = useState<PartName | null>(null);
   const [giving, setGiving] = useState<"answers" | "periods" | null>(null);
   const [pending, start] = useTransition();
@@ -104,8 +107,53 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
     run(() => saveNotesPart(courseId, noteId, part, null));
   };
 
+  /** The page STEMwise makes from the slides, in place of the teacher's own. */
+  const backToMade = async (part: PartName, label: string) => {
+    const now = part === "finished" && have > 0 ? ` ${words}, so ${have === 1 ? "its" : "their"} students get STEMwise’s at once.` : "";
+    if (!(await askConfirm({ message: `Use the ${label.toLowerCase()} STEMwise makes from your slides? Your own page comes out of these notes. The file itself stays where it is.${now}`, action: "Use STEMwise’s" }))) return;
+    run(() => saveNotesPart(courseId, noteId, part, "made"));
+  };
+
   const give = { courseId, noteId, title, periods, set, hidden: !visible, unitHidden, handout: hasHandout(parts, videos), answers };
   const giveButton = <AnswerKeyButtons {...give} />;
+
+  const whoHasIt = (
+    <>
+      {canEdit && answers && giveButton}
+      {words && <Given words={words} notYet={notYet} />}
+    </>
+  );
+  const views: NotesViewChoice[] = [
+    ...PARTS.map(({ id, label }) => {
+      const p = of(id);
+      return { id, label, warn: p && !p.made && partStatus(p).kind === "warn" ? "something to fix" : undefined };
+    }),
+    { id: "videos", label: videos.length > 0 ? `Videos (${videos.length})` : "Videos", warn: videos.some((v) => videoStatus(v).kind === "warn") ? "something to fix" : undefined },
+  ];
+  const own: Partial<Record<NotesViewId, ReactNode>> = {
+    ...Object.fromEntries(
+      PARTS.filter(({ id }) => !of(id)?.made).map(({ id, label, about }) => [
+        id,
+        <OwnPart
+          key={id}
+          noteId={noteId}
+          id={id}
+          label={label}
+          about={about}
+          part={of(id)}
+          canEdit={canEdit}
+          pending={pending}
+          who={id === "finished" ? whoHasIt : null}
+          videoOnly={id === "finished" && answers}
+          onCheck={(school) => run(() => checkNotesPart(courseId, noteId, id, school))}
+          onChange={() => setChanging(id)}
+          onTakeOut={!deck && parts.length + videos.length > 1 ? () => void takeOut(id, label) : undefined}
+          onMade={deck && id !== "slides" ? () => void backToMade(id, label) : undefined}
+        />,
+      ]),
+    ),
+    videos: <VideosCard courseId={courseId} noteId={noteId} videos={videos} canEdit={canEdit} given={have > 0} opensNow={opensNow} last={parts.length === 0} />,
+  };
 
   return (
     <div className="space-y-4" data-testid="notes-page">
@@ -174,74 +222,12 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
       )}
 
       {deck ? (
-        <MadeNotes courseId={courseId} noteId={noteId} title={title} deck={deck} canEdit={canEdit} give={canEdit && giveButton} given={words} notYet={notYet} />
+        <MadeNotes courseId={courseId} noteId={noteId} title={title} deck={deck} canEdit={canEdit} view={view} onView={setView} views={views} own={own} give={whoHasIt} onOwn={setChanging} />
       ) : (
-      <div className="grid items-start gap-4 lg:grid-cols-3">
-        {PARTS.map(({ id, label, about }) => {
-          const p = of(id);
-          if (!p) {
-            return (
-              <Card key={id} title={label}>
-                <div className="p-4 text-sm" data-testid={`notes-card-${id}`}>
-                  <p className="text-slate-600">{about} Not added.</p>
-                  {id === "finished" && answers && (
-                    <>
-                      <p className="mt-1.5">Your video with the answers opens when you give students the answer key.</p>
-                      {words && <Given words={words} notYet={notYet} />}
-                      {canEdit && <div className="mt-3 flex flex-wrap gap-2">{giveButton}</div>}
-                    </>
-                  )}
-                  {canEdit && (
-                    <button type="button" className={`${smallSecondaryButtonClass} mt-3`} onClick={() => setChanging(id)}>
-                      Add a file<span className="sr-only"> for {label}</span>
-                    </button>
-                  )}
-                </div>
-              </Card>
-            );
-          }
-          const fix = partStatus(p).fix;
-          return (
-            <Card key={id} title={label}>
-              <div className="p-4 text-sm" data-testid={`notes-card-${id}`}>
-                {p.google && p.sharing === "open" ? (
-                  <GoogleFrame google={p.google} title={`${label}, as Google shows it`} className="mb-3 h-56 w-full rounded-md border border-box bg-white" />
-                ) : p.google ? (
-                  <p className="mb-3 flex h-24 items-center justify-center rounded-md border border-box bg-gray px-6 text-center text-slate-600">No picture here, because this file isn’t shared.</p>
-                ) : null}
-                <p className="font-semibold [overflow-wrap:anywhere] text-slate-900">{p.google ? googleKind(p.google) : p.file ? `${p.file.name} · ${fileKindText(p.file.mime)} · ${fileSizeText(p.file.bytes)}` : "File"}</p>
-                <PartStatus part={p} />
-                {id === "finished" && words && <Given words={words} notYet={notYet} />}
-                {canEdit && fix && p.google && (
-                  <ShareHelp site="Google" steps={GOOGLE_STEPS} href={editUrl(p.google)} checking={pending} school={p.school} onCheck={() => run(() => checkNotesPart(courseId, noteId, id))} onSchool={(school) => run(() => checkNotesPart(courseId, noteId, id, school))} />
-                )}
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {canEdit && id === "finished" && giveButton}
-                  {(p.google || p.file) && (
-                    <a href={p.google ? editUrl(p.google) : notesFilePath(noteId, id)} target="_blank" rel="noopener noreferrer" className={smallSecondaryButtonClass}>
-                      {p.google ? "Open in Google" : "Open"}
-                      <span className="sr-only"> (opens in a new tab)</span>
-                    </a>
-                  )}
-                  {canEdit && (
-                    <button type="button" className={smallSecondaryButtonClass} onClick={() => setChanging(id)}>
-                      Use a different file<span className="sr-only"> for {label}</span>
-                    </button>
-                  )}
-                  {canEdit && parts.length + videos.length > 1 && (
-                    <button type="button" className="btn btn-small btn-remove" onClick={() => void takeOut(id, label)}>
-                      Take out<span className="sr-only"> the {label.toLowerCase()}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </Card>
-          );
-        })}
-      </div>
+        <NotesView testId="own-notes" label="Slides, handout, answer key and videos" views={views} view={view} onView={(v) => (setView(v as NotesViewId), places.restart())} places={places} noun="Page" count={0}>
+          {own[view]}
+        </NotesView>
       )}
-
-      <VideosCard courseId={courseId} noteId={noteId} videos={videos} canEdit={canEdit} given={have > 0} opensNow={opensNow} last={parts.length === 0} />
 
       {parts.some((p) => p.google) && (
         <Card title="Good to know">
@@ -262,7 +248,7 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
         </Card>
       )}
 
-      {changing && <ChangePart courseId={courseId} noteId={noteId} part={changing} isNew={of(changing) === undefined} opensNow={changing === "finished" && !of("finished") ? opensNow : ""} onClose={() => setChanging(null)} />}
+      {changing && <ChangePart courseId={courseId} noteId={noteId} part={changing} isNew={!of(changing) || of(changing)?.made === true} opensNow={changing === "finished" ? opensNow : ""} onClose={() => setChanging(null)} />}
       {giving === "answers" && <AnswerKeyPopUp {...give} onByPeriod={() => setGiving("periods")} onClose={() => setGiving(null)} />}
       {giving === "periods" && <PeriodsPopUp {...give} onClose={() => setGiving(null)} />}
     </div>
@@ -272,11 +258,11 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
 /** "Period 2 has the answer key." "Period 3 doesn’t have it yet." */
 function Given({ words, notYet }: { words: string; notYet: string }) {
   return (
-    <>
-      <p className="mt-1.5 font-semibold text-navy" data-testid="notes-given">
+    <p className="text-sm">
+      <span className="font-semibold text-navy" data-testid="notes-given">
         {words}.
-      </p>
-      {notYet && <p data-testid="notes-not-yet">{notYet}.</p>}
-    </>
+      </span>{" "}
+      {notYet && <span data-testid="notes-not-yet">{notYet}.</span>}
+    </p>
   );
 }

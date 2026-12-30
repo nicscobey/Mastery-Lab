@@ -10,7 +10,8 @@ export function confirmWords(message: string, action: string): ConfirmWords {
   const verb = action.split(" ")[0];
   const starts = (sentence: string) => sentence.toLowerCase().startsWith(verb.toLowerCase());
   // The question first, then what happens. A full stop inside a name ("Dr. Ito") doesn't split it.
-  const first = /^([^]+?\?[”"’']?)\s+(?=[A-Z0-9“‘"'])([^]+)$/.exec(text);
+  // Nor does a question mark inside a name in quotes, when the question's own comes later.
+  const first = /^((?:“[^”]*”|[^“])+?\?)\s+(?=[A-Z0-9“‘"'])([^]+)$/.exec(text) ?? /^([^]+?\?[”"’']?)\s+(?=[A-Z0-9“‘"'])([^]+)$/.exec(text);
   if (first && (starts(text) || !/[.!]\s/.test(first[1]))) return { title: first[1], body: first[2] };
   // What happens, the question, and more: "3 students have started this. Hide it anyway? Their work is kept."
   const middle = /^([^]+?[.!])\s+([^.!?]+\?)(?:\s+([^]+))?$/.exec(text);

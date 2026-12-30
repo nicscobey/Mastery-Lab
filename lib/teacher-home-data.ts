@@ -65,6 +65,8 @@ export const getDatedWork = cache(async (): Promise<DatedWork[]> => {
     testKind: (r.test_kind as DatedWork["testKind"]) ?? null,
     opensAt: r.opens_at as string,
     dueAt: (r.due_at as string | null) ?? null,
+    testDueAt: (r.test_due_at as string | null) ?? null,
+    own: ((r.own_dates as { opens_at: string; due_at: string; closes_at: string }[] | null) ?? []).map((o) => ({ opensAt: o.opens_at, dueAt: o.due_at, closesAt: o.closes_at })),
     questions: r.questions === null ? null : Number(r.questions),
     total: Number(r.total),
     done: Number(r.done),

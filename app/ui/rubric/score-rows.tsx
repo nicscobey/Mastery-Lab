@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { Tick } from "@/app/ui/rubric/view";
 import { levelOf, plainNumber, pointsWord, rowsLeft, rowsSum, rowsWord, span, takesScore, type RowPoints, type Rubric, type RubricRow } from "@/lib/rubric";
+import { atMostTwoDecimals } from "@/lib/two-decimals";
 
 // Scoring work row by row (docs/rubrics-design.md): the same rows in the
 // hand-in grader and in Grade answers. One click a row, or a number key.
@@ -226,7 +227,7 @@ function PointsBox({ row, value, onPoints }: { row: RubricRow; value: number | n
   const read = (t: string): number | null | undefined => {
     if (!t.trim()) return null;
     const n = Number(t);
-    return Number.isFinite(n) && n >= 0 && n <= 1000 && Math.round(n * 100) / 100 === n ? n : undefined;
+    return n >= 0 && n <= 1000 && atMostTwoDecimals(n) ? n : undefined;
   };
   const wrong = typed !== null && read(typed) === undefined;
   return (

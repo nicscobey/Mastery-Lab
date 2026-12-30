@@ -73,7 +73,21 @@ export function glassArea(scene: THREE.Object3D, camera: THREE.PerspectiveCamera
 
 /** three.js's own picture of what's behind the glass (it makes it privately): the only one of the lab with smaller copies of itself. */
 const isBehindGlass = (t: THREE.WebGLRenderTarget) =>
-  t.texture.generateMipmaps && t.texture.minFilter === THREE.LinearMipmapLinearFilter && t.samples >= 4 && !(t as { isWebGLCubeRenderTarget?: boolean }).isWebGLCubeRenderTarget;
+  lighter.has(t) ||
+  (t.texture.generateMipmaps && t.texture.minFilter === THREE.LinearMipmapLinearFilter && t.samples >= 4 && !(t as { isWebGLCubeRenderTarget?: boolean }).isWebGLCubeRenderTarget);
+
+/**
+ * That picture, made with 2 samples for each dot instead of three.js's 4. The
+ * lab is copied into it with its edges already smooth (draw-once.ts): only the
+ * far side of the glass is still drawn there.
+ */
+const lighter = new WeakSet<THREE.WebGLRenderTarget>();
+function lighten(t: THREE.WebGLRenderTarget) {
+  if (lighter.has(t)) return;
+  lighter.add(t);
+  t.samples = 2;
+  t.dispose(); // made again, lighter, now that it's drawn into
+}
 
 /** The whole picture again after this many frames, for what has changed in the rest of the room. */
 export const WHOLE_EVERY = 60;
@@ -90,6 +104,7 @@ export function limitGlass(gl: THREE.WebGLRenderer, scene: THREE.Object3D, camer
   gl.setRenderTarget = function (target, ...rest) {
     if (target && !Array.isArray(target.texture) && isBehindGlass(target as THREE.WebGLRenderTarget)) {
       const t = target as THREE.WebGLRenderTarget;
+      lighten(t);
       const cam = camera();
       cam.updateWorldMatrix(true, false);
       view.copy(cam.matrixWorld).invert().premultiply(cam.projectionMatrix);

@@ -15,6 +15,7 @@ export function RichContent({
   files,
   print = false,
   fill,
+  open,
 }: {
   html: string | null | undefined;
   level?: RichLevel;
@@ -25,8 +26,10 @@ export function RichContent({
   print?: boolean;
   /** Notes' lines to fill in, drawn another way. */
   fill?: PictureOptions["fill"];
+  /** Notes' words to fill in are open, on a slide. */
+  open?: boolean;
 }) {
-  const out = renderRich(html, level, renderMath, { files, print, fill });
+  const out = renderRich(html, level, renderMath, { files, print, fill, open });
   if (!out) return null;
   return <div className={`rich-text ${className}`} data-testid={testId} dangerouslySetInnerHTML={{ __html: out }} />;
 }

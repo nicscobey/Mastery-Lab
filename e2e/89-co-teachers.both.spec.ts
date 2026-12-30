@@ -207,14 +207,15 @@ test("4. two people grade at once: who has which student, who gave each score, a
     await page.keyboard.press("Tab");
     await expect(seen(page, "grader-save")).toHaveAttribute("data-state", "saved", { timeout: 15_000 });
   };
-  await score(osei, "7");
+  // 8.2 times 100 isn't quite 820 to a computer: once refused as more than 2 decimals.
+  await score(osei, "8.2");
   await osei.goto(url());
   await helper.goto(grader(1));
   await expect(seen(helper, "grader-page").first()).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
   await expect(seen(helper, "grading-now")).toHaveCount(0);
   await score(helper, "8");
   await helper.getByText("Every change, and who made it").click();
-  await expect(seen(helper, "score-history").getByRole("listitem")).toContainText([/You changed 7 to 8/, /Mr. Osei gave 7 of 10/, /handed it in/]);
+  await expect(seen(helper, "score-history").getByRole("listitem")).toContainText([/You changed 8.2 to 8/, /Mr. Osei gave 8.2 of 10/, /handed it in/]);
   await shot(helper, "co-history");
   await osei.goto(url(`/hand-ins/${c.handInId}?tab=results`));
   await expect(seen(osei, "hand-in-result-row").filter({ hasText: c.students[1].name })).toContainText("8 / 10 · Ms. Lindqvist");
@@ -226,6 +227,15 @@ test("4. two people grade at once: who has which student, who gave each score, a
   await expect(card.getByTestId("scored-by")).toHaveText("Graded by you");
   await osei.goto(url(`/tests/${c.quizId}/periods/${c.periodId}/grade`));
   await expect(seen(osei, "scored-by").first()).toHaveText("Graded by Ms. Lindqvist");
+  // And change with whoever gave the points last, on a page left and come back to.
+  await seen(osei, "grading-card").first().getByRole("button", { name: /^3 of 5/ }).click();
+  await expect(seen(osei, "scored-by").first()).toHaveText("Graded by you");
+  await expect(seen(osei, "saved-check").first()).toHaveAttribute("data-visible", "true");
+  await seen(helper, "page-top").getByRole("link").first().click();
+  await expect(helper).not.toHaveURL(/\/grade$/);
+  await helper.goBack();
+  await expect(card.getByRole("button", { name: /^3 of 5/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByTestId("scored-by")).toHaveText("Graded by Mr. Osei");
 });
 
 test("5. private notes: mine, or the teachers'; beside the work when I ask; never the student's", async ({ browser }) => {

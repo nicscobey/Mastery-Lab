@@ -1,6 +1,6 @@
 # Waiting for you
 
-- **Three bone lists for the bone labs** (`claude/anatomy-bone-levels`, not live):
+- **Three bone lists for the bone labs** (`claude/anatomy-bone-levels`, live since Dec 29 (evening), `9eccdc85`):
   look at the drawing of adding one lab by itself, and check the new bones'
   facts. See `anatomy-bone-levels.md`.
 
@@ -42,28 +42,71 @@ Branch `claude/many-schools`. Review and hand test: `docs/review/many-schools.md
 - For today's school nothing changes, except "Your school" in Admin.
 - **Needs your yes to go live** (Dec 25: "not yet"). No school is added or invited by it.
 
+# The new notes view (Dec 29, 2026): NOT live
+
+Branch `claude/notes-view`, on `claude/scroll-shadow`. Every slide as the class sees it, the handout and answer
+key as the pages they print on, black and white printing, and a teacher's own page in place of STEMwise's. One
+migration, December 14, 2027, 23:58. `docs/review/notes-view.md`.
+
+# Small fixes to Notes (Dec 30, 2026): not live
+
+Branch `claude/notes-small-fixes`, on release 10. Jumps past long slides, the cursor on a long slide, long slides on
+several sheets, and three leftovers. No database change. `docs/review/notes-small-fixes.md`.
+
+# Tests on Home only on their days (Dec 29, 2026): not live
+
+Branch `claude/tests-on-their-days`, on main (release 9). "Happening now" shows a quiz or test only on its days or
+while a student is on it; a line under Today leads to the ones still open. Review and hand test:
+`docs/review/tests-on-their-days.md`. Migration `20271214235600_mastery_lab_tests_on_their_days.sql`, database first.
+
+# Preview on a bone lab's page uses the class's list (Dec 29, 2026): not live
+
+Branch `claude/bone-preview-list`. It showed the Standard list whatever the class had picked.
+`docs/review/bone-preview-list.md`.
+
+# Labs with real glass: a little faster, same graphics (Dec 29, 2026): not live
+
+Branch `claude/project-thread-l0fwt2`, on `main` (release 9). Titration takes 5 to 11% less time for
+each frame, density up to about 4%. No migration. Review and hand test: `docs/review/lighter-glass.md`.
+
+# Scores like 1.1 were refused (Dec 30, 2026): not live
+
+Branch `claude/two-decimals`, on `claude/points-stay-2`. Some ordinary decimals got "Use at most 2 decimals", for scores
+and for what work is worth. No migration. Review and hand test: `docs/review/two-decimals.md`.
+
+# Points on "Grade answers", the rarer cases (Dec 30, 2026): not live
+
+Branch `claude/points-stay-2`, on `claude/points-stay`. Points changed in another tab, points still saving after a few
+other pages, a reload with something still in its box, and who graded last. No migration. Review and hand test:
+`docs/review/points-stay-2.md`.
+
+# Points on "Grade answers" stay as given (Dec 29, 2026): not live
+
+Branch `claude/points-stay`, on main 9eccdc85. Reloading while points save asks first, and older points can't come
+back on the screen. No migration. Review and hand test: `docs/review/points-stay.md`.
+
 # Does Find lose what you type? (Dec 29, 2026): tests only
 
 Branch `claude/find-keeps-words`, on `claude/scroll-shadow`. No: one test was steadied and one added; the app is
 the same. `docs/review/find-keeps-words.md`.
 
-# One shadow for bars that stay put, and a soft line in switches (Dec 29, 2026): not live
+# One shadow for bars that stay put, and a soft line in switches (Dec 29, 2026): live since Dec 29 (evening), `9eccdc85`
 
 Branch `claude/scroll-shadow`, on release 9. The editors' scroll shadow, now under every bar that stays
 at the top. No migration. Review and hand test: `docs/review/scroll-shadow.md`.
 
-# The score so far, while a test is being graded (Dec 29, 2026): not live
+# The score so far, while a test is being graded (Dec 29, 2026): live since Dec 29 (evening), `9eccdc85`
 
 Branch `claude/score-so-far`, on `claude/release-after-next`. When a test has questions the teacher grades,
 students see their points on the others, outside the class grade. Review and hand test:
 `docs/review/score-so-far.md`. Migration `20271214235500_mastery_lab_score_so_far.sql`.
 
-# Test alerts that pop up, and links in Key dates (Dec 28, 2026): not live
+# Test alerts that pop up, and links in Key dates (Dec 28, 2026): live since Dec 29, `394838da`
 
 Branch `claude/key-date-links`, on `claude/evening-day-test`. Review and hand test:
 `docs/review/key-date-links.md`. No migration.
 
-# Tabs that meet the line, and close off when the page scrolls (Dec 28, 2026): not live
+# Tabs that meet the line, and close off when the page scrolls (Dec 28, 2026): live since Dec 29, `394838da`
 
 Branch `claude/tabs-meet-the-line`, on `claude/release-after-next` (`00946ce9`). Review and hand test:
 `docs/review/tabs-meet-the-line.md`. No migration.
@@ -72,7 +115,7 @@ Branch `claude/tabs-meet-the-line`, on `claude/release-after-next` (`00946ce9`).
   is under them; at the top they look as before.
 - In Safari on a phone, a class's menu opens the page that's pressed (it ignored the press).
 
-# Leaving a quiz or test locks the student out (Dec 28, 2026): not live
+# Leaving a quiz or test locks the student out (Dec 28, 2026): live since Dec 29 (evening), `9eccdc85`
 
 Branch `claude/leaving-a-test`, on release 8 (`00946ce9`), for release 9: joined with the score so far in
 `claude/release-9`. Review and hand test:
@@ -80,38 +123,38 @@ Branch `claude/leaving-a-test`, on release 8 (`00946ce9`), for release 9: joined
 
 - The questions go until a teacher lets the student back in; one 5-second return; on by default.
 
-# Three small fixes from the check of release 7 (Dec 28, 2026): not live
+# Three small fixes from the check of release 7 (Dec 28, 2026): live since Dec 29, `394838da`
 
 Branch `claude/live-site-fixes-11`, on main `21cb0848`. Review and hand test:
 `docs/review/live-site-fixes-11.md`. No migration.
 
 - Labs and lessons show in Recent; "Save and go back" after a proof goes back; Undo clears Recent.
 
-# The dissection table: muscles and bones (Dec 28, 2026): not live
+# The dissection table: muscles and bones (Dec 28, 2026): live since Dec 29, `394838da`
 
 Branch `claude/project-thread-6dtsej`, on `claude/next-release` (4f08e528). Review and hand test:
 `docs/review/dissection-lab.md`. Five migrations, `20271214180000` to `20271214220000`, after the investigation lab's. The differences from titration
 and the muscle facts need Nic's OK.
 
-# One name: Introduction to Stoichiometry (Dec 28, 2026): not live
+# One name: Introduction to Stoichiometry (Dec 28, 2026): live since Dec 29, `394838da`
 
 The mole ratios practice, check and test get the lesson's new name. Migration
 `20271214234000_mastery_lab_library_titles.sql` changes three stored titles, and nothing already in a class.
 
-# Notes in the library (Dec 28, 2026): not live
+# Notes in the library (Dec 28, 2026): live since Dec 29, `394838da`
 
 Branch `claude/made-notes`. Mole ratios and Balancing equations each have notes: slides, a handout and an answer
 key to look over, and "Its notes" when adding the lesson. How it works: `docs/library-design.md` §9. Review and hand
 test: `docs/review/library.md`. Migration `20271214233000_mastery_lab_library_notes.sql`, then the private SQL file.
 
-# Notes made in STEMwise (Dec 28, 2026): not live
+# Notes made in STEMwise (Dec 28, 2026): live since Dec 29, `394838da`
 
 Branch `claude/made-notes`, on `claude/own-notes`. "Make them here" in New notes: slides with words to fill in,
 the handout and answer key they turn into, Present, printing, and typing on the handout. How it works:
 `docs/made-notes-design.md`. Review and hand test: `docs/review/made-notes.md`. Migration
 `20271214230000_mastery_lab_made_notes.sql`.
 
-# Notes from a teacher's own files (Dec 28, 2026): not live
+# Notes from a teacher's own files (Dec 28, 2026): live since Dec 29, `394838da`
 
 A new kind in Units, "Notes": slides, a handout and an answer key, each a Google link or an upload,
 and videos by link. Present opens the slides, then offers to give every period the answer key. How it works:

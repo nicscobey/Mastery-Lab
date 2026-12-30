@@ -22,7 +22,7 @@ scoring change.** The app can go live by itself, and going back is safe.
 
 ## What a check means in "Add to a class"
 
-**Not live.** Nic asked that it be clear whether a checked box is in or out (Dec 28, 2026). No migration.
+**Live since Dec 29, 2026** (release 8, `394838da`). Nic asked that it be clear whether a checked box is in or out (Dec 28, 2026). No migration.
 How: `docs/library-design.md` §4.
 
 Hand test: open **Introduction to Stoichiometry** and choose **Add to a class**. Check a class. Read "What to add": can you
@@ -31,7 +31,7 @@ button. Then open it from a unit's "Look in the library" and look at the choices
 
 ## Notes with each lesson
 
-**Not live.** Branch `claude/made-notes`, with notes made in STEMwise. How: `docs/library-design.md` §9.
+**Live since Dec 29, 2026** (release 8, `394838da`). Branch `claude/made-notes`, with notes made in STEMwise. How: `docs/library-design.md` §9.
 
 - Introduction to Stoichiometry has 17 slides and Balancing equations 14, following Nic's own decks, with a handout and an answer key.
 - **To go live:** migration `20271214233000`, then the private file `library-notes.sql`, then the app.

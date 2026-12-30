@@ -5,7 +5,7 @@ answers the teacher grades: `supabase/tests/leaving-and-score-so-far.test.mjs` a
 `e2e/83-leaving-and-score.both.spec.ts`. Each migration now drops its own helper at the end, so both can
 run one after the other in the same session.
 
-**Not live.** Branch `claude/leaving-a-test`, on release 8 (`00946ce9`), for release 9.
+**Live since Dec 29, 2026, evening** (release 9, `9eccdc85`). Branch `claude/leaving-a-test`, on release 8 (`00946ce9`), for release 9.
 One migration: `20271214235000_mastery_lab_leaving_a_test.sql` (December 14, 2027, 23:50: after the
 bone lists at 23:45, before many schools on December 15). The rule is in
 `docs/assessments-design.md`, §4.5.
@@ -50,7 +50,7 @@ bone lists at 23:45, before many schools on December 15). The rule is in
 - Esc with the calculator, a sheet, Help or the Submit box open doesn't use up the 5-second return: the questions
   are covered until they're back in full screen, and it's logged.
 - The time left is counted from the server's, not from the computer's clock. After a sleep the page asks the server
-  again at once, and it hands in for time only when the server says so (`e2e/97-quiz-clock.both.spec.ts`).
+  again at once, and it hands in for time only when the server says so (`e2e/83-quiz-clock.both.spec.ts`).
 - During a teacher's pause, only closing the page counts as leaving. Whoever is in another tab when
   the teacher resumes is locked out then.
 - The box is above everything else on the live view, also above "Turn on alerts".
@@ -65,7 +65,7 @@ bone lists at 23:45, before many schools on December 15). The rule is in
 - Database: `supabase/tests/leaving-a-test.test.mjs`, and the whole set.
 - Unit: `lib/test/leaving-a-test.test.ts`.
 - Browser (Chromium): `e2e/83-leaving-a-test.spec.ts`, 22 tests, and the other quiz and test files.
-- The time left (`e2e/97-quiz-clock.both.spec.ts`, Chromium and WebKit): the computer's clock set 2 hours forward and
+- The time left (`e2e/83-quiz-clock.both.spec.ts`, Chromium and WebKit): the computer's clock set 2 hours forward and
   back, a sleep of 40 minutes, a sleep past the end, a page that thinks the time is up when the server doesn't,
   and replies that take 9, 18 and 25 seconds, also when the teacher has paused or let the student back in meanwhile.
   Time added while the last answer is still saving, and answers that were saved though their reply never came.

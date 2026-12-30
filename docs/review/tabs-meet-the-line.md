@@ -1,6 +1,6 @@
 # Tabs that meet the line, and close off when the page scrolls (Dec 28, 2026)
 
-**Not live.** Branch `claude/tabs-meet-the-line`, on `claude/release-after-next` (`00946ce9`).
+**Live since Dec 29, 2026** (release 8, `394838da`). Branch `claude/tabs-meet-the-line`, on `claude/release-after-next` (`00946ce9`).
 No migration, nothing saved or scored changes. The app can go live by itself.
 
 Nic picked A and 2 from drawings (Dec 28).

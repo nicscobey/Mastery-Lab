@@ -1,7 +1,10 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
-import { SavedCheck, useAutosave } from "@/app/ui/save-status";
+import { useRouter } from "next/navigation";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { smallSecondaryButtonClass } from "@/app/ui/form-styles";
+import { Message } from "@/app/ui/message";
+import { SavedCheck, SaveStatusProvider, useAutosave } from "@/app/ui/save-status";
 import type { Writing } from "@/lib/made-notes";
 import { saveMyWriting } from "@/lib/notes-actions";
 
@@ -15,13 +18,27 @@ const typed = new Map<string, Writing[string]>();
 const boxesOf = (row: Element) => [...row.querySelectorAll<HTMLInputElement>("[data-fill-box]")];
 const answerOf = (row: Element) => row.querySelector<HTMLTextAreaElement>("[data-written]");
 
-export function WriteOnHandout({ noteId, me, children }: { noteId: string; /** Whose words: a tab can change hands. */ me: string; children: ReactNode }) {
+type Props = { noteId: string; /** Whose words: a tab can change hands. */ me: string; children: ReactNode };
+
+/** Reloading or closing the page asks first while something typed isn't saved. */
+export function WriteOnHandout(props: Props) {
+  return (
+    <SaveStatusProvider>
+      <Boxes {...props} />
+    </SaveStatusProvider>
+  );
+}
+
+function Boxes({ noteId, me, children }: Props) {
   const root = useRef<HTMLDivElement>(null);
   /** Slides changed and not saved yet. */
   const waiting = useRef<Writing>({});
+  const [swapped, setSwapped] = useState(false);
+  const router = useRouter();
   const send = useCallback(
     async (changed: Writing) => {
       const r = await saveMyWriting(noteId, changed);
+      if (!r.error) setSwapped(r.swapped === true);
       if (!r.error) for (const [id, w] of Object.entries(changed)) if (waiting.current[id] === w) delete waiting.current[id];
       return r;
     },
@@ -53,6 +70,15 @@ export function WriteOnHandout({ noteId, me, children }: { noteId: string; /** W
       <p className="text-sm text-slate-600">
         Type on the lines. It saves by itself, only you can see it, and it isn’t graded. <SavedCheck state={save.state} error={save.error} />
       </p>
+      {swapped && (
+        <Message kind="warn" role="alert" testId="handout-swapped">
+          <p className="font-semibold">Your teacher has put a new handout in place of this one.</p>
+          <p className="mt-1">What you typed here is saved, but the new handout doesn’t show it.</p>
+          <button type="button" className={`${smallSecondaryButtonClass} mt-2`} onClick={() => router.refresh()}>
+            Open the new handout
+          </button>
+        </Message>
+      )}
       {children}
     </div>
   );

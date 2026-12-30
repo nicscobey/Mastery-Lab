@@ -79,7 +79,7 @@ export const isFullScreen = (path: string) => /^\/classes\/.*\/preview$/.test(pa
 
 /** Which of the menu's items a page belongs under, when its address doesn't start with the item's. */
 export function menuUnder(path: string, teacher: boolean): string | null {
-  if (/^\/(needs-attention|needs-grading|coming-up|my-work|class-news|grades-over-time|attendance|conduct)(\/|$)/.test(path)) return "/";
+  if (/^\/(needs-attention|needs-grading|coming-up|still-open|my-work|class-news|grades-over-time|attendance|conduct)(\/|$)/.test(path)) return "/";
   if (/^\/labs\/[^/]+\/attempts\//.test(path)) return "/classes";
   if (/^\/labs(\/|$)/.test(path)) return teacher ? "/library" : "/classes";
   if (/^\/(assignments|attempts|tests|hand-ins|videos|resources|files|notes)(\/|$)/.test(path)) return "/classes";

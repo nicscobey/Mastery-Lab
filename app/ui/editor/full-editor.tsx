@@ -16,6 +16,7 @@ import Image from "@tiptap/extension-image";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { Placeholder } from "@tiptap/extensions";
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Alignment,
   Box,
@@ -264,6 +265,7 @@ export function FullEditor({
   files,
   onBlanks,
   fills = false,
+  bare,
 }: {
   label: string;
   /** The starting HTML; later changes from the parent are not applied (a new `key` starts over). */
@@ -292,6 +294,8 @@ export function FullEditor({
   onBlanks?: (keys: string[]) => void;
   /** Notes made here: "Make a blank", for words students fill in. */
   fills?: boolean;
+  /** Typed right on a slide: no box around it, and its tools go in `tools`, a bar the page has, while they're this box's (`on`). */
+  bare?: { tools: HTMLElement | null; on: boolean };
 }) {
   const id = useId();
   const [panel, setPanel] = useState<Panel>(null);
@@ -324,7 +328,7 @@ export function FullEditor({
         "aria-multiline": "true",
         "aria-labelledby": `${id}-label`,
         ...(describedBy ? { "aria-describedby": describedBy } : {}),
-        class: `rich-text ${compact ? "min-h-9" : "min-h-32"} px-3 py-2 focus:outline-none`,
+        class: bare ? "rich-text" : `rich-text ${compact ? "min-h-9" : "min-h-32"} px-3 py-2 focus:outline-none`,
         ...(testId ? { "data-testid": `${testId}-box` } : {}),
       },
       // "/" on an empty line opens the insert menu (the "/" isn't typed).
@@ -373,6 +377,11 @@ export function FullEditor({
   const editorNow = useRef<Editor | null>(null);
   useEffect(() => {
     editorNow.current = editor;
+    // Words ending in a table or a drawing get an empty line after them with the
+    // first change. Make it now: Safari would make it while the cursor is being
+    // put in, and stop the page. It isn't the writer's change, so nothing saves,
+    // and there's nothing to undo.
+    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta("preventUpdate", true).setMeta("addToHistory", false));
     editorRef?.(editor);
   }, [editor, editorRef]);
 
@@ -484,55 +493,61 @@ export function FullEditor({
   const chooseStoredPicture = files ? () => chooseStored("image/png,image/jpeg,image/gif,image/webp") : undefined;
   const chooseFile = files ? () => chooseStored("") : undefined;
 
+  const tools = (
+    <>
+      {/* Compact (a choice): the toolbar floats above the box while typing in it, so nothing on the page moves when it comes and goes. */}
+      <div
+        className={
+          compact
+            ? "absolute right-0 bottom-full left-0 z-20 mb-1 hidden rounded-lg border border-slate-200 bg-white shadow-md group-focus-within:block"
+            : undefined
+        }
+      >
+        <Toolbar
+          editor={editor}
+          level={level}
+          panel={panel}
+          setPanel={setPanel}
+          labelId={`${id}-label`}
+          name={`${label}: formatting`}
+          onPicture={choosePicture}
+          onFile={chooseFile}
+          fills={fills}
+        />
+      </div>
+      {editor && panel ? (
+        <PanelFor
+          key={panel}
+          editor={editor}
+          panel={panel}
+          level={level}
+          close={() => setPanel(null)}
+          onChoosePicture={chooseStoredPicture}
+        />
+      ) : null}
+      {editor && slash ? (
+        <SlashMenu
+          level={level}
+          onPick={(key) => {
+            setSlash(false);
+            runSlash(editor, key, (p) => (p === "picture" && choosePicture ? choosePicture() : setPanel(p)));
+          }}
+          onClose={() => {
+            setSlash(false);
+            editor.commands.focus();
+          }}
+        />
+      ) : null}
+    </>
+  );
+
   return (
-    <div className="space-y-1" data-testid={testId}>
-      <div id={`${id}-label`} className={hideLabel ? "sr-only" : "text-sm font-medium text-slate-900"}>
+    <div className={bare ? "" : "space-y-1"} data-testid={testId}>
+      <div id={`${id}-label`} className={hideLabel || bare ? "sr-only" : "text-sm font-medium text-slate-900"}>
         {label}
       </div>
-      <div className="group relative min-w-0 flex-1 rounded-lg border border-slate-300 bg-white focus-within:border-sky-600 focus-within:ring-2 focus-within:ring-sky-200">
-        {/* Compact (a choice): the toolbar floats above the box while typing in it, so nothing on the page moves when it comes and goes. */}
-        <div
-          className={
-            compact
-              ? "absolute right-0 bottom-full left-0 z-20 mb-1 hidden rounded-lg border border-slate-200 bg-white shadow-md group-focus-within:block"
-              : undefined
-          }
-        >
-          <Toolbar
-            editor={editor}
-            level={level}
-            panel={panel}
-            setPanel={setPanel}
-            labelId={`${id}-label`}
-            name={`${label}: formatting`}
-            onPicture={choosePicture}
-            onFile={chooseFile}
-            fills={fills}
-          />
-        </div>
-        {editor && panel ? (
-          <PanelFor
-            key={panel}
-            editor={editor}
-            panel={panel}
-            level={level}
-            close={() => setPanel(null)}
-            onChoosePicture={chooseStoredPicture}
-          />
-        ) : null}
-        {editor && slash ? (
-          <SlashMenu
-            level={level}
-            onPick={(key) => {
-              setSlash(false);
-              runSlash(editor, key, (p) => (p === "picture" && choosePicture ? choosePicture() : setPanel(p)));
-            }}
-            onClose={() => {
-              setSlash(false);
-              editor.commands.focus();
-            }}
-          />
-        ) : null}
+      <div className={bare ? undefined : "group relative min-w-0 flex-1 rounded-lg border border-slate-300 bg-white focus-within:border-sky-600 focus-within:ring-2 focus-within:ring-sky-200"}>
+        {bare ? bare.tools && bare.on && createPortal(tools, bare.tools) : tools}
         {editor ? (
           <PicturesContext.Provider value={pictures?.pictures ?? {}}>
             <FilesContext.Provider value={files?.files ?? {}}>
@@ -541,7 +556,7 @@ export function FullEditor({
           </PicturesContext.Provider>
         ) : (
           <div
-            className={`rich-text ${compact ? "min-h-9" : "min-h-32"} cursor-progress px-3 py-2`}
+            className={bare ? "rich-text cursor-progress" : `rich-text ${compact ? "min-h-9" : "min-h-32"} cursor-progress px-3 py-2`}
             aria-busy="true"
             data-testid={testId ? `${testId}-waking` : undefined}
             dangerouslySetInnerHTML={{ __html: initialHtml || "<p><br></p>" }}

@@ -276,3 +276,56 @@ test("today's periods: the bell times of the school's day, or none typed in; wor
   await rejects(call(x.ana, 'teacher_news_events()'), '42501');
   assert.deepEqual(await s.as(x.ana, 'select * from public.my_scores()'), []);
 });
+
+test("a test's own due time, and one still being taken after its period closed", async () => {
+  const x = await school();
+  const make = async (title, opens, due, closes) => {
+    const { id } = await one(x.t, 'select public.new_assessment($1, null) as id', [x.chem]);
+    let placed;
+    await triggersOff(['assessments'], async () => {
+      await s.owner("update public.assessments set title = $2, kind = 'quiz', status = 'published' where id = $1", [id, title]);
+      [placed] = await s.owner(
+        `insert into public.assessment_assignments (teacher_id, assessment_id, class_id, opens_at, due_at, grade_locks_at, closes_at, graded)
+         values ($1, $2, $3, $4, $5::timestamptz, case when $6::timestamptz > $5::timestamptz then $6::timestamptz end, $6, false) returning id`, [x.t, id, x.p1.id, opens, due, closes]);
+    });
+    return placed.id;
+  };
+  await make('Locks later', at(-3), at(-2), at(9));
+  await make('Stays open', at(-5), null, null);
+  const past = await make('Closed', at(-9), at(-8), at(-8));
+  const list = async (who = x.t) => (await s.as(who, 'select title, due_at, test_due_at, working from public.teacher_dated_work()')).map((r) => [r.title, r.test_due_at === null ? null : new Date(r.test_due_at).toISOString() === new Date(r.due_at).toISOString(), r.working]);
+  assert.deepEqual((await list()).sort(), [['Locks later', false, 0], ['Stays open', null, 0]]);
+
+  // A make-up on another day: there only while they're taking it.
+  const take = (student, deadline) => s.owner(
+    `insert into public.assessment_attempts (assignment_id, class_id, teacher_id, student_id, status, started_at, deadline_at)
+     values ($1, $2, $3, $4, 'in_progress', now() - interval '2 hours', $5) returning id`, [past, x.p1.id, x.t, student, deadline]);
+  let attempt;
+  await triggersOff(['assessment_attempts'], async () => {
+    [attempt] = await take(x.ana, at(0.02));
+  });
+  assert.deepEqual((await list()).find((r) => r[0] === 'Closed'), ['Closed', true, 1]);
+  assert.deepEqual(await list(await createTeacher(s, admin)), [], "another teacher sees none of it");
+  await triggersOff(['assessment_attempts'], () => s.owner("update public.assessment_attempts set deadline_at = now() - interval '1 minute' where id = $1", [attempt.id]));
+  assert.equal((await list()).some((r) => r[0] === 'Closed'), false, 'its time is up');
+  await triggersOff(['assessment_attempts'], () => s.owner("update public.assessment_attempts set deadline_at = now() + interval '1 hour', paused_at = now() where id = $1", [attempt.id]));
+  assert.equal((await list()).some((r) => r[0] === 'Closed'), false, 'paused with no dates of its own: Needs attention has it');
+
+  // Their own dates, given the way a teacher does it: there before they begin, and while paused.
+  const own = async () => {
+    const r = (await s.as(x.t, 'select title, working, own_dates from public.teacher_dated_work()')).find((r) => r.title === 'Closed');
+    return r && [r.working, r.own_dates?.length ?? 0];
+  };
+  const give = (from, to) => s.as(x.t, "select public.set_dates_for_students('test', $1, $2, $3, $4, null)", [past, [x.ana], from, to]);
+  await give(at(-0.01), at(0.2));
+  assert.deepEqual(await own(), [1, 1], 'paused, on their own day');
+  await triggersOff(['assessment_attempts'], () => s.owner("update public.assessment_attempts set status = 'submitted', submitted_at = now(), paused_at = null where id = $1", [attempt.id]));
+  assert.deepEqual(await own(), [0, 0], 'handed in: no try left');
+  await triggersOff(['assessment_attempts'], () => s.owner('delete from public.assessment_attempts where id = $1', [attempt.id]));
+  assert.deepEqual(await own(), [0, 1], 'not begun');
+  await give(at(3), at(4));
+  assert.equal(await own(), undefined, "days away: not yet");
+  await give(at(-0.01), at(0.2));
+  await s.as(x.t, 'select public.remove_student($1, $2)', [x.p1.id, x.ana]);
+  assert.deepEqual(await own(), [0, 0], 'no longer in the class');
+});
