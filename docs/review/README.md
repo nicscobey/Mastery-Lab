@@ -32,6 +32,11 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Preview on a bone lab's page uses the class's list (Dec 29, 2026): not live
+
+Branch `claude/bone-preview-list`. It showed the Standard list whatever the class had picked.
+`docs/review/bone-preview-list.md`.
+
 # Does Find lose what you type? (Dec 29, 2026): tests only
 
 Branch `claude/find-keeps-words`, on `claude/scroll-shadow`. No: one test was steadied and one added; the app is

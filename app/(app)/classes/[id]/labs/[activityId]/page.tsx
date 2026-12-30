@@ -28,6 +28,7 @@ import { getClassWork } from "@/lib/class-content";
 import { getClassLab, type ClassLabDetail, type LabPeriodRow, type LabResultRow } from "@/lib/class-labs";
 import { formatScore, labCountsText, labPeriodCounts, labStatusText, scorePending } from "@/lib/lab-grades";
 import { removeLabActivity, setLabActivityArchived, setLabAssignmentArchived } from "@/lib/lab-actions";
+import { usesBoneList } from "@/lib/labs/dissection/labs";
 import { labRunHref, labSourceLine, reportHref } from "@/lib/labs/registry";
 import { isReadLab } from "@/lib/labs/read";
 import { labActivityPath, labProofsPath, studentPath } from "@/lib/paths";
@@ -102,7 +103,7 @@ async function ClassLab({ courseId, activityId, periodId, tab: asked }: { course
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {info?.status === "available" && (
-              <a href={labRunHref(lab.labId, "guided", { preview: true })} className={secondaryButtonClass} data-testid="lab-preview">
+              <a href={labRunHref(lab.labId, "guided", { preview: true, ...(usesBoneList(lab.labId) && { courseId }) })} className={secondaryButtonClass} data-testid="lab-preview">
                 {lesson ? "Play it" : "Preview"}
               </a>
             )}
