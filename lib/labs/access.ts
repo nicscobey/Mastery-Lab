@@ -18,6 +18,8 @@ export type LabAccess = {
    * previews, never saved.
    */
   saves: boolean;
+  /** Who the page was made for (their user id): sent with a start, for the check of who is signed in (lib/whose-page.ts). */
+  me: string | null;
 };
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -26,5 +28,5 @@ export async function labAccess(searchParams: Promise<SearchParams>): Promise<La
   const [params, user] = await Promise.all([searchParams, getCurrentUser()]);
   const preview = params.preview === "1" && user?.isTeacher === true;
   const staff = user?.isTeacher === true || user?.isAdmin === true;
-  return { preview, devTools: process.env.NODE_ENV === "development" || isLocalTestBuild() || preview, saves: user !== null && !staff };
+  return { preview, devTools: process.env.NODE_ENV === "development" || isLocalTestBuild() || preview, saves: user !== null && !staff, me: user?.id ?? null };
 }

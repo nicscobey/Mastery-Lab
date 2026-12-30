@@ -16,7 +16,7 @@ import { createClient } from "@/lib/supabase/server";
 // runs as the signed-in user; the database checks whose attempt it is, the
 // order, and that it's still open to them.
 
-export type LessonError = { error: "not_student" | "unavailable" | "ended" | "elsewhere" };
+export type LessonError = { error: "not_student" | "unavailable" | "ended" | "elsewhere" | "someone_else" };
 
 export type OpenLesson = {
   attemptId: string;
@@ -27,9 +27,9 @@ export type OpenLesson = {
 };
 
 /** Resumes the student's attempt at this lesson, or starts one (`startNew` leaves the one in progress behind). */
-export async function openLessonAttempt(lessonId: string, assignmentId: string, startNew: boolean): Promise<OpenLesson | LessonError> {
+export async function openLessonAttempt(lessonId: string, assignmentId: string, startNew: boolean, me: string): Promise<OpenLesson | LessonError> {
   if (!getLesson(lessonId)) return { error: "unavailable" };
-  const r = await startAttempt(lessonLab(lessonId), "guided", startNew === true, assignmentId);
+  const r = await startAttempt(lessonLab(lessonId), "guided", startNew === true, assignmentId, me);
   if ("error" in r) return r;
   return opened(lessonId, r.attempt);
 }

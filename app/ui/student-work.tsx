@@ -88,7 +88,7 @@ export function assignmentAction(a: StudentAssignment) {
   }
   if (a.kind === "lab" && a.lab) {
     const page = labPageHref(a.lab.labId, a.id);
-    if (a.lab.inProgressAttemptId) return { label: "Resume", href: labRunHref(a.lab.labId, "guided", { assignment: a.id }), page };
+    if (a.lab.inProgressAttemptId) return { label: "Resume", href: labRunHref(a.lab.labId, "guided", { assignment: a.id, me: a.lab.studentId }), page };
     return { label: "Start", href: page, page };
   }
   if (a.inProgressAttemptId) return { label: "Resume", href: attemptPath(a.inProgressAttemptId), page: assignmentPath(a.id) };

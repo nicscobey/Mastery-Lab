@@ -9,6 +9,7 @@ import { MessageIcon } from "@/app/ui/message";
 import { CardBody, Feedback, useCardAnswer, type Shown } from "@/app/ui/practice-card";
 import { QuestionSizeButtons, useQuestionSize } from "@/app/ui/question-size";
 import { SaltySays } from "@/app/ui/quest";
+import { SomeoneElse } from "@/app/ui/someone-else";
 import { StudentTools } from "@/app/ui/student-tools/student-tools";
 import {
   DONE_WINDOW, lastRight, leftText, nextSkill, pointsWord, practicedText, readySkills, skillsToGo, stillWorth,
@@ -32,6 +33,7 @@ type Change = Pick<MissedSkill, "marks" | "finished">;
 const OFFLINE: ActionResult<never> = { ok: false, error: "That didn't go through. Check your connection and try again." };
 
 export function MissedPractice({
+  me,
   periodTestId,
   title,
   work,
@@ -40,6 +42,8 @@ export function MissedPractice({
   calculator,
   sheetIds,
 }: {
+  /** Whose page this is. */
+  me: string;
   periodTestId: string;
   title: string;
   work: MissedWork;
@@ -57,6 +61,8 @@ export function MissedPractice({
   const [skillId, setSkillId] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Refused by the check of who is signed in: the question that was asked for.
+  const [notMine, setNotMine] = useState<{ id: string; swap: boolean } | null>(null);
   const [swapped, setSwapped] = useState(false);
   // This answer finished the skill: the points it earned back (0: none).
   const [finishing, setFinishing] = useState<number | null>(null);
@@ -79,17 +85,19 @@ export function MissedPractice({
       const mine = turn.current;
       setPending(true);
       setError(null);
+      setNotMine(null);
       setSkillId(id);
-      const r = await nextMissedCard(periodTestId, id, swap).catch(() => OFFLINE);
+      const r = await nextMissedCard(periodTestId, id, swap, me).catch(() => OFFLINE);
       if (mine !== turn.current) return;
       setPending(false);
+      if (!r.ok && r.someoneElse) return setNotMine({ id, swap });
       if (!r.ok) return setError(r.error);
       clearAnswer();
       setFinishing(null);
       setShown(r.value);
       setPhase("card");
     },
-    [periodTestId, clearAnswer],
+    [periodTestId, me, clearAnswer],
   );
 
   // Opening the page starts with a new question: the one left on screen last time, if any, counts for nothing.
@@ -220,7 +228,9 @@ export function MissedPractice({
           ? "Not quite. The explanation below shows the way."
           : "Not quite. Look at the right answer. You'll get another one like it.";
   const mood = !feedback ? "focused" : finishedNow ? "excited" : feedback.isCorrect ? "happy" : "thinking";
-  const errorBox = error && (
+  const errorBox = notMine ? (
+    <SomeoneElse so="there’s no new question" then="press Try again" mine="page" own={page} onTryAgain={() => void deal(notMine.id, notMine.swap)} />
+  ) : error && (
     <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
       {error}
     </p>
@@ -292,9 +302,11 @@ export function MissedPractice({
           {errorBox ? (
             <div className="space-y-4">
               {errorBox}
-              <button type="button" onClick={() => skillId && void deal(skillId, false)} disabled={pending} aria-busy={pending} className={primaryButtonClass}>
-                Try again
-              </button>
+              {!notMine && (
+                <button type="button" onClick={() => skillId && void deal(skillId, false)} disabled={pending} aria-busy={pending} className={primaryButtonClass}>
+                  Try again
+                </button>
+              )}
             </div>
           ) : (
             <p role="status" className="text-sm text-slate-700">

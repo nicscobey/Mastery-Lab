@@ -78,7 +78,7 @@ const attemptStatus: Record<string, string> = {
 };
 
 /** The student's view of an assignment: progress per skill and practice. */
-export function PracticeOverview({ overview: a, ended = false, back }: { overview: Overview; /** Its class has ended: nothing more to do. */ ended?: boolean; back?: React.ReactNode }) {
+export function PracticeOverview({ me, overview: a, ended = false, back }: { /** Whose page this is. */ me: string; overview: Overview; /** Its class has ended: nothing more to do. */ ended?: boolean; back?: React.ReactNode }) {
   const mastered = a.objectives.filter((o) => o.mastered).length;
   return (
     <>
@@ -187,7 +187,7 @@ export function PracticeOverview({ overview: a, ended = false, back }: { overvie
               <>
                 <FullScreenNote required={a.fullScreen} className="font-medium" />
                 <StartIfAble required={a.fullScreen}>
-                  <PracticeButton assignmentId={a.id} resume={a.inProgressAttemptId !== null} />
+                  <PracticeButton me={me} assignmentId={a.id} resume={a.inProgressAttemptId !== null} />
                 </StartIfAble>
               </>
             )}

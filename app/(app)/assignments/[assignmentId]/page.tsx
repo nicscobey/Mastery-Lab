@@ -44,7 +44,7 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
   if (!overview) notFound();
   return (
     <>
-      <PracticeOverview overview={overview} ended={ended !== null} back={<UnitBackLink here={{ kind: "practice", id: assignmentId }} />} />
+      <PracticeOverview key={user.id} me={user.id} overview={overview} ended={ended !== null} back={<UnitBackLink here={{ kind: "practice", id: assignmentId }} />} />
       <ItemSteps here={{ kind: "practice", id: assignmentId }} />
     </>
   );

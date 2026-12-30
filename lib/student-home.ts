@@ -61,6 +61,8 @@ export type HomeTest = {
   status: "upcoming" | "open" | "in_progress" | "submitted" | "closed";
   /** Their teacher excused them from it: nothing to take. */
   excused?: boolean;
+  /** Their teacher gave them another attempt, not started yet: its number (`takeAgain`). */
+  attempt?: number | null;
   opensAt: string;
   /** Null: open until the teacher closes it. */
   closesAt: string | null;
@@ -69,6 +71,31 @@ export type HomeTest = {
   skillsTotal: number;
   skillsProficient: number;
 };
+
+/** A quiz or test they've handed in, as my_tests has it, with the student's own settings if their teacher made any. */
+export type TakenTest = {
+  excused: boolean;
+  attemptsUsed: number;
+  /** The student's own settings: attempts allowed, and when it opens for them. */
+  own: { attemptsAllowed: number; opensAt: string | null } | null;
+  opensAt: string;
+  closesAt: string | null;
+  /** The wait between attempts, when there's one. */
+  nextAttemptAt: string | null;
+};
+
+/**
+ * Another attempt the teacher gave this student, still to take: open now, or
+ * to come. Only one given to them: where everyone may try more than once, an
+ * attempt nobody has to take isn't work to do. Null: nothing to take.
+ */
+export function takeAgain(t: TakenTest, now: number): { status: "open" | "upcoming"; attempt: number; opensAt: string } | null {
+  if (t.excused || !t.own || t.own.attemptsAllowed <= t.attemptsUsed) return null;
+  if (t.closesAt !== null && Date.parse(t.closesAt) <= now) return null;
+  const opens = t.own.opensAt ?? t.opensAt;
+  const opensAt = t.nextAttemptAt && Date.parse(t.nextAttemptAt) > Date.parse(opens) ? t.nextAttemptAt : opens;
+  return { status: Date.parse(opensAt) > now ? "upcoming" : "open", attempt: t.attemptsUsed + 1, opensAt };
+}
 
 /** "45 min": one total, extra time included, the same number the start page and the clock show. */
 export const lengthText = (minutes: number): string => `${minutes} min`;

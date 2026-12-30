@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { isSomeoneElses } from "@/lib/whose-page";
 import { signingKey, signScore } from "@/lib/labs/signing";
 import { isUuid } from "@/lib/classes";
 
@@ -12,7 +13,7 @@ import { isUuid } from "@/lib/classes";
 // (who may start, save, hand in or read an attempt). Scoring runs here, on
 // the server, and a score is stored only with a valid signature.
 
-export type AttemptError = { error: "not_student" | "unavailable" | "ended" | "elsewhere" };
+export type AttemptError = { error: "not_student" | "unavailable" | "ended" | "elsewhere" | "someone_else" };
 export type AttemptResult<Saved, Score> = { attempt: Saved; score: Score | null } | AttemptError;
 
 /** What a lab brings to the shared attempt actions. */
@@ -56,18 +57,21 @@ const failure = (error: DbError): AttemptError => {
  * (`startNew`: abandons the one in progress first). Always for a lab
  * assignment open to the student, and guided: labs are done only when a
  * teacher assigns them. The database checks the same
- * (20270227120000_mastery_lab_labs_when_assigned.sql).
+ * (20270227120000_mastery_lab_labs_when_assigned.sql). `me`: whose page
+ * asked, for the check of who is signed in.
  */
 export async function startAttempt<Saved extends { attemptId: string; status: string }, Score>(
   lab: AttemptLab<Saved, Score>,
   mode: unknown,
   startNew: unknown,
   assignmentId: unknown,
+  me: unknown,
 ): Promise<AttemptResult<Saved, Score>> {
   if (mode !== "guided" && mode !== "free_play") return { error: "unavailable" };
   if (typeof assignmentId !== "string" || !isUuid(assignmentId) || mode !== "guided") {
     return { error: "unavailable" };
   }
+  if (await isSomeoneElses(me)) return { error: "someone_else" };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("start_lab_attempt", {
     p_lab_id: lab.labId,

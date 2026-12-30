@@ -1,7 +1,7 @@
 // Plain messages for hand-in actions: each says what to do next.
 
 /** `retry: false`: the value didn't pass a check, so trying again won't help. */
-export type HandInResult = { error?: string; retry?: boolean; ok?: boolean; message?: string };
+export type HandInResult = { error?: string; retry?: boolean; ok?: boolean; message?: string; /** Refused by the check of who is signed in (lib/whose-page.ts). */ someoneElse?: boolean };
 
 export function plainError(error: { code?: string; message: string }): { error: string; retry: boolean } {
   if (error.code === "42501") return { error: "You don't have permission to do that. Reload the page and try again.", retry: false };

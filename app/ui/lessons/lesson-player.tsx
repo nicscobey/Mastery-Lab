@@ -7,6 +7,7 @@ import { createAttemptSync, type AttemptSync, type SyncStatus } from "@/app/ui/l
 import { isSignedOut } from "@/app/ui/labs/shell/signed-out";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { PopUp } from "@/app/ui/pop-up";
+import { SomeoneElse } from "@/app/ui/someone-else";
 import { useWho } from "@/app/ui/use-who";
 import { answerLesson, explainLesson, openLessonAttempt, openLessonToExplain, previewLessonFinal, type AnswerReply, type LessonError, type OpenLesson } from "@/lib/lesson-actions";
 import type { LessonEvent, LessonFinal, LessonPlace } from "@/lib/lessons/attempt";
@@ -22,7 +23,7 @@ import { labPageHref, reportHref } from "@/lib/labs/registry";
  */
 export type LessonRun =
   /** A student's own: kept, and scored after the sixth question. */
-  | { kind: "student"; assignment: string; startNew: boolean; fromEnd: boolean }
+  | { kind: "student"; me: string; assignment: string; startNew: boolean; fromEnd: boolean }
   /** Six answered, and only the explanation left to write. */
   | { kind: "explain"; attemptId: string }
   /** One skill again, from the score page. Nothing is kept; `practiced` lists the ones done before it. */
@@ -80,6 +81,8 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
+  // Refused by the check of who is signed in.
+  const [notMine, setNotMine] = useState(false);
   const [attempt, setAttempt] = useState(0);
   // Their sign-in ended: the sign-in box, once each time.
   const [signIn, setSignIn] = useState(false);
@@ -124,6 +127,7 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
       if (gone) return;
       // Already explained, from an address opened again: there's nothing left but how they did.
       if (run.kind === "explain" && start && "error" in start && start.error === "ended") return router.replace(reportHref(setup.lessonId, run.attemptId));
+      if (start && "error" in start && start.error === "someone_else") return setNotMine(true);
       if (!loaded || !start || "error" in start) return setFailed(true);
 
       const saved = "attemptId" in start ? start : null;
@@ -171,7 +175,7 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
     /** What the lesson opens with: the student's attempt, or, in a preview, the first question. */
     const begin = async (): Promise<OpenLesson | { final: LessonFinal } | LessonError | null> => {
       try {
-        if (run.kind === "student") return await openLessonAttempt(setup.lessonId, run.assignment, run.startNew);
+        if (run.kind === "student") return await openLessonAttempt(setup.lessonId, run.assignment, run.startNew, run.me);
         if (run.kind === "explain") return await openLessonToExplain(setup.lessonId, run.attemptId);
         if (run.kind === "preview") return await previewLessonFinal(setup.lessonId, preview.draw, []);
         return { final: NO_QUESTIONS };
@@ -339,6 +343,20 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
             signedIn.current = null;
           }}
         />
+      )}
+      {notMine && run.kind === "student" && (
+        <div className="mx-auto mt-16 max-w-lg">
+          <SomeoneElse
+            so="this lesson didn’t open"
+            then="press Try again"
+            mine="lesson"
+            own={labPageHref(lessonId, run.assignment)}
+            onTryAgain={() => {
+              setNotMine(false);
+              setAttempt((n) => n + 1);
+            }}
+          />
+        </div>
       )}
       {failed && (
         <div className="mx-auto mt-16 max-w-md text-center">

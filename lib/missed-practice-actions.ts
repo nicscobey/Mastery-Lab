@@ -8,6 +8,7 @@ import { readAnyPlaced } from "@/lib/placed-answers";
 import type { ActionResult, AnswerFeedback, Card } from "@/lib/practice-actions";
 import { cardFrom, feedbackOf } from "@/lib/practice-cards";
 import { createClient } from "@/lib/supabase/server";
+import { isSomeoneElses, SOMEONE_ELSE } from "@/lib/whose-page";
 
 // "Practice what you missed" (docs/after-score-design.md): questions on one
 // skill a quiz or test cost points on. The database picks the question,
@@ -26,9 +27,10 @@ export async function getMissedOnScore(courseId: string, periodTestId: string, s
   return error ? { error: explain(error) } : { work: parseMissed(data) };
 }
 
-/** The question on screen in this skill, or a new one. `swap`: they left it, so it counts for nothing. */
-export async function nextMissedCard(periodTestId: string, skillId: string, swap: boolean): Promise<ActionResult<Card>> {
+/** The question on screen in this skill, or a new one. `swap`: they left it, so it counts for nothing. `me`: whose page asked, for the check of who is signed in. */
+export async function nextMissedCard(periodTestId: string, skillId: string, swap: boolean, me: string): Promise<ActionResult<Card>> {
   if (!isUuid(periodTestId) || !isUuid(skillId) || typeof swap !== "boolean") return { ok: false, error: RELOAD };
+  if (await isSomeoneElses(me)) return { ok: false, error: SOMEONE_ELSE, someoneElse: true };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("next_missed_card", { p_assignment_id: periodTestId, p_objective_id: skillId, p_swap: swap });
   if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };

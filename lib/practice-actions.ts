@@ -13,6 +13,7 @@ import type { PictureMap } from "@/lib/question-pictures";
 import type { ShownPassage } from "@/lib/passages";
 import { cardFrom, feedbackOf } from "@/lib/practice-cards";
 import { createClient } from "@/lib/supabase/server";
+import { isSomeoneElses, SOMEONE_ELSE } from "@/lib/whose-page";
 
 // Practice writes. Grading, mastery and question selection all happen in the
 // database (start_attempt, submit_response, complete_attempt); the answer key
@@ -82,16 +83,17 @@ export type Card = {
   passage?: ShownPassage;
 };
 
-export type ActionResult<T> = { ok: true; value: T } | { ok: false; error: string };
+export type ActionResult<T> = { ok: true; value: T } | { ok: false; error: string; someoneElse?: boolean };
 
 function refresh(assignmentId?: string) {
   revalidatePath("/");
   if (assignmentId) revalidatePath(`/assignments/${assignmentId}`);
 }
 
-/** Resumes the in-progress attempt or starts a new one, then opens it. */
-export async function startPractice(assignmentId: string): Promise<{ error?: string } | undefined> {
+/** Resumes the in-progress attempt or starts a new one, then opens it. `me`: whose page asked, for the check of who is signed in. */
+export async function startPractice(assignmentId: string, me: string): Promise<{ error?: string; someoneElse?: boolean } | undefined> {
   if (!isUuid(assignmentId)) return { error: RELOAD };
+  if (await isSomeoneElses(me)) return { error: SOMEONE_ELSE, someoneElse: true };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("start_attempt", { p_assignment_id: assignmentId });
   if (error || !data) return { error: error ? explain(error) : TRY_AGAIN };

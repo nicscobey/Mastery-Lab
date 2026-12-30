@@ -48,6 +48,8 @@ async function Video({ periodVideoId }: { periodVideoId: string }) {
   return (
     <div className="space-y-4">
       <StudentVideo
+        key={user.id}
+        me={user.id}
         back={<UnitBackLink here={{ kind: "video", id: periodVideoId }} />}
         video={video} ended={(await endedClassOf({ kind: "video", id: periodVideoId })) !== null} questions={video.source === "drive" ? null : await getMyVideoQuestions(periodVideoId)} now={new Date().getTime()} />
       <LinkedResourceLine

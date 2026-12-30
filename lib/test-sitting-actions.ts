@@ -9,6 +9,7 @@ import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { toResult, withResultPictures, type MyResult } from "@/lib/student-tests";
 import { createClient } from "@/lib/supabase/server";
+import { isSomeoneElses, SOMEONE_ELSE } from "@/lib/whose-page";
 import type { AttemptState } from "@/lib/test-sitting";
 import type { SittingSave } from "@/lib/test-sitting-send";
 
@@ -26,15 +27,18 @@ type Result<T> = { ok: true; value: T } | { ok: false; error: string };
  * `codeError`: the access code was wrong, missing or locked out (the box is
  * cleared for another try). `codeWait`: refused unchecked because the last
  * wrong code was under 2 seconds ago (what they typed stays).
+ * `someoneElse`: refused by the check of who is signed in (`me`: whose page asked).
  */
 export async function startTestAttempt(
   periodTestId: string,
   accessCode: string | null = null,
   pageId: string | null = null,
-): Promise<Result<AttemptState> | { ok: false; error: string; codeError: true; codeWait: boolean }> {
+  me: string | null = null,
+): Promise<Result<AttemptState> | { ok: false; error: string; someoneElse: true } | { ok: false; error: string; codeError: true; codeWait: boolean }> {
   if (!isUuid(periodTestId) || (accessCode !== null && (typeof accessCode !== "string" || accessCode.length > 40)) || (pageId !== null && !isUuid(pageId))) {
     return { ok: false, error: RELOAD };
   }
+  if (await isSomeoneElses(me)) return { ok: false, error: SOMEONE_ELSE, someoneElse: true };
   const supabase = await createClient();
   const code = accessCode?.trim() ? accessCode.trim() : null; // the case matters: kept as typed
   const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId, p_access_code: code, p_page: pageId });

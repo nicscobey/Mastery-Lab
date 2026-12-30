@@ -32,6 +32,8 @@ import { lessonMark } from "@/lib/lessons/kind";
 
 /** An assigned lab's own details (phase 7). */
 export type StudentLab = {
+  /** Whose list this is. */
+  studentId: string;
   labId: string;
   status: MyLabStatus;
   bestPct: number | null;
@@ -394,7 +396,7 @@ const testsOf = cache(async (courses: string) => {
   const { data, error } = await supabase
     .from("my_tests")
     .select(
-      "assessment_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible, attempts_used, another_attempt, late_deduction, excused",
+      "assessment_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible, attempts_used, another_attempt, next_attempt_at, late_deduction, excused",
     )
     .in("course_id", courses.split(","));
   if (error) throw new Error("Could not load your classes.");
@@ -539,6 +541,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
       id: row.lab_assignment_id as string,
       kind: "lab",
       lab: {
+        studentId,
         labId,
         status,
         bestPct: row.best_pct === null ? null : num(row.best_pct),

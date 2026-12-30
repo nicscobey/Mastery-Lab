@@ -369,6 +369,8 @@ export function PaperPhotos({ attemptId }: { attemptId: string }) {
 
 function Photos({ attemptId, folder, pages: first, photos, ahead }: { attemptId: string; folder: string; pages: AnswerPage[]; photos: PaperPhotosInfo; ahead: number }) {
   const until = Date.parse(photos.until) + ahead;
+  // Whose page this is: their folder starts with who they are.
+  const me = folder.split("/")[0];
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 5_000);
@@ -388,13 +390,13 @@ function Photos({ attemptId, folder, pages: first, photos, ahead }: { attemptId:
   });
   useEffect(() => {
     let live = true;
-    void claimPhonePages(attemptId).then((list) => {
+    void claimPhonePages(attemptId, me).then((list) => {
       if (live) list.forEach((p) => void fromPhone.current(p));
     });
     return () => {
       live = false;
     };
-  }, [attemptId]);
+  }, [attemptId, me]);
   const numbers = photos.questions.map((q) => q.number);
   if (over) {
     return (
@@ -462,7 +464,7 @@ function Photos({ attemptId, folder, pages: first, photos, ahead }: { attemptId:
         />
       ))}
       {tool === "webcam" && <Webcam level={photos.photoCheck} room={pages.room} onCapture={(blob, cropped) => void pages.addPhoto(blob, "camera", { page: cropped })} onClose={() => setTool(null)} />}
-      {tool === "phone" && <PhonePanel assignmentId={attemptId} onPage={(p) => void pages.addFromPhone(p)} onClose={() => setTool(null)} note="It stops when your time to add photos is over. No sign-in on the phone." />}
+      {tool === "phone" && <PhonePanel assignmentId={attemptId} me={me} onPage={(p) => void pages.addFromPhone(p)} onClose={() => setTool(null)} note="It stops when your time to add photos is over. No sign-in on the phone." />}
       <p className="text-sm text-slate-700" role="status" data-testid="photos-status">
         {pages.busy ? "Uploading…" : pages.count > 0 ? `✓ ${pages.count} ${pages.count === 1 ? "page" : "pages"} handed in. ` : ""}
         You have {left} {left === 1 ? "minute" : "minutes"}. Each photo is handed in when it says Saved. {numbers.length > 0 && pages.count === 0 && `Label each page with its number (${questionsText(numbers)}).`}

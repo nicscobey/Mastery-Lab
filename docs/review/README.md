@@ -32,6 +32,27 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Esc in a box, on a slow Mac (Dec 30, 2026): not live
+
+On `claude/shared-browser-start-2`. In a locked quiz, full screen has 3 seconds to close after Esc in one of our boxes, not 1.
+No migration. Review: `docs/review/esc-three-seconds.md`.
+
+# Another attempt shows on Home (Dec 30, 2026): not live
+
+On `claude/shared-browser-start-2`. An attempt a teacher gave one student is on their Home until it's taken. No migration.
+**For Nic to confirm:** unused attempts that everyone may take don't show there. Review: `docs/review/another-attempt-home.md`.
+
+# A page checks who is signed in before it saves or starts (Dec 30, 2026): not live
+
+On `claude/shared-browser-start-2`. For a student's handouts, videos, hand-ins, quizzes, lessons, practice and labs.
+No migration. Review: `docs/review/shared-browser.md` and `docs/review/shared-browser-start.md`.
+
+# A box ticked just as the page's code arrives counts (Dec 30, 2026): not live
+
+On `claude/shared-browser-start-2`. A tick or words given in the moment the page's code reaches the box stayed on the
+screen, or went back, and weren't saved; now they are, once. So are words typed on a handout that early.
+No migration. Review: `docs/review/early-ticks.md`.
+
 # The new notes view (Dec 29, 2026): live since Dec 30, `c038dda5`
 
 Branch `claude/notes-view`, on `claude/scroll-shadow`. Every slide as the class sees it, the handout and answer

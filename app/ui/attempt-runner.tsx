@@ -17,6 +17,7 @@ import { QuestionText } from "@/app/ui/question-text";
 import { GuidedTour } from "@/app/ui/guided-tour";
 import { PeriodRace } from "@/app/ui/period-race";
 import { HowStars, MissionHeader, PlainLookSwitch, QuestResults, QuestStart, SaltySays, StarAwardLine, StarChip, StarsSummary } from "@/app/ui/quest";
+import { SomeoneElse } from "@/app/ui/someone-else";
 import { StudentTools } from "@/app/ui/student-tools/student-tools";
 import { STUDENT_PRACTICE_TOUR, STUDENT_PRACTICE_TOUR_OPEN } from "@/app/ui/tutorial-steps";
 import { createEmbedFocus } from "@/lib/embed-focus";
@@ -86,7 +87,7 @@ function sendEvent(
     .catch(() => null);
 }
 
-export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptView; showTour?: boolean }) {
+export function AttemptRunner({ me, attempt, showTour = false }: { /** Whose page this is. */ me: string; attempt: AttemptView; showTour?: boolean }) {
   const inBrowser = useInBrowser();
   const titleFor = new Map(attempt.objectives.map((o) => [o.id, o.title]));
   const startCard = attempt.items.find((i) => i.itemId === attempt.currentItemId);
@@ -126,6 +127,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   const answer = useCardAnswer();
   const { reset: clearAnswer } = answer;
   const [error, setError] = useState<string | null>(null);
+  // "Practice again" was refused by the check of who is signed in.
+  const [notMine, setNotMine] = useState(false);
   // The Quest look (docs/game-mode-design.md, GQ1): the class's switch, unless
   // the student chose the plain look. If it couldn't be read, the page is plain.
   const [plain, setPlain] = useState(attempt.quest?.plain ?? false);
@@ -532,9 +535,11 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
 
   function practiceAgain() {
     setError(null);
+    setNotMine(false);
     startTransition(async () => {
-      const r = await startPractice(attempt.assignmentId);
-      if (r?.error) setError(r.error);
+      const r = await startPractice(attempt.assignmentId, me);
+      if (r?.someoneElse) setNotMine(true);
+      else if (r?.error) setError(r.error);
     });
   }
 
@@ -557,7 +562,9 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       <span className="truncate">&larr; {attempt.reviewTitle}</span>
     </Link>
   );
-  const errorBox = error && (
+  const errorBox = notMine ? (
+    <SomeoneElse so="practice didn’t start" then="start practice again" mine="page" own={`/assignments/${attempt.assignmentId}`} />
+  ) : error && (
     <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
       {error}
     </p>

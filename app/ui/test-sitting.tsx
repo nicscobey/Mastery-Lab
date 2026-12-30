@@ -62,6 +62,7 @@ import { lookedAtAllAlong } from "@/app/ui/early-away";
 import { ChoosingFile, FullscreenLimit, LetBackInPage, LockedOut, SlipCount } from "@/app/ui/test-lock";
 import { departureReported, inMacApp, lockMac, missedDepartures, readDeparture, unlockMac } from "@/lib/mac-app-lock";
 import { SignInAgain } from "@/app/ui/sign-in-again";
+import { SomeoneElse } from "@/app/ui/someone-else";
 import { useWho } from "@/app/ui/use-who";
 import { SIGNED_OUT } from "@/lib/db-errors";
 import { GIVE_UP_MS, LONGEST_MS, NO_ANSWER, sendAnswer, sendBeat, sendKept, sendPatiently, sendSubmit, worthRetrying, type SittingSave } from "@/lib/test-sitting-send";
@@ -135,12 +136,15 @@ async function deliverEvent(attemptId: string, kind: EventKind, detail: Record<s
 
 const LETTERS = CHOICE_LETTERS;
 
+/** After Esc on one of our own boxes, full screen may take this long to close (Safari animates it, slower on an old Mac). Only for that: another tab, window or page counts at once. */
+const PANEL_ESC_MS = 3000;
 /** Our own windows and boxes that Esc closes (and full screen with them). */
 const OWN_PANEL = "[data-own-panel], dialog[open]";
 
 
 export function TestTaker({
   periodTestId,
+  me = null,
   resume = null,
   rules,
   release,
@@ -150,6 +154,8 @@ export function TestTaker({
   back = null,
 }: {
   periodTestId: string;
+  /** Whose page this is. */
+  me?: { id: string; /** "quiz" */ kindWord: string } | null;
   /** An attempt in progress, which this page opens; null: the rules first. */
   resume?: { attemptId: string; title: string; kind: "quiz" | "test"; /** This page's, from pageAskedFor. */ askedId?: string | null } | null;
   /** The start page's rules, shown before the clock starts. */
@@ -172,6 +178,8 @@ export function TestTaker({
   const [pageId] = useState(() => crypto.randomUUID());
   const [clock, setClock] = useState<ServerClock>({ offset: 0, within: 0 });
   const [error, setError] = useState<string | null>(null);
+  // Refused by the check of who is signed in.
+  const [notMine, setNotMine] = useState(false);
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<MyResult | null>(null);
   const [byTimer, setByTimer] = useState(false);
@@ -274,6 +282,7 @@ export function TestTaker({
 
   async function start() {
     setError(null);
+    setNotMine(false);
     setLocking(true);
     const ready = await openFullscreen();
     setLocking(false);
@@ -290,11 +299,12 @@ export function TestTaker({
     }
     startTransition(async () => {
       const asked = performance.now();
-      const r = await startTestAttempt(periodTestId, needsCode ? code : null, pageId).catch(() => ({ ok: false as const, error: NO_ANSWER }));
+      const r = await startTestAttempt(periodTestId, needsCode ? code : null, pageId, me?.id ?? null).catch(() => ({ ok: false as const, error: NO_ANSWER }));
       if (!r.ok) {
         // Not started: back out of full screen to read why.
         if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
         void unlockMac();
+        if ("someoneElse" in r) return setNotMine(true);
         setError(r.error);
         // A wrong code (or a lockout): an empty box, ready for the next try.
         // Too soon after a wrong code: the code wasn't checked, so it stays.
@@ -316,6 +326,7 @@ export function TestTaker({
             {error}
           </p>
         )}
+        {notMine && me && <SomeoneElse so={`this ${me.kindWord} didn’t start`} then="press Start" mine={me.kindWord} />}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -1368,7 +1379,7 @@ function Sitting({
         return;
       }
       // Esc on one of our own panels closes full screen too: they go back to it, and it's only logged.
-      if (reason === "fullscreen_exit" && !appId && !slipRef.current && document.hasFocus() && (document.querySelector(OWN_PANEL) || performance.now() - panelEsc.current < 1000)) {
+      if (reason === "fullscreen_exit" && !appId && !slipRef.current && document.hasFocus() && (document.querySelector(OWN_PANEL) || performance.now() - panelEsc.current < PANEL_ESC_MS)) {
         quietRef.current = true;
         setQuiet("panel");
         setAway(true);

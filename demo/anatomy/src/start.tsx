@@ -12,7 +12,7 @@ import { goTo, useWhere } from "./stand-ins/navigation";
 // (app/ui/labs/dissection), as a teacher's Preview: nothing is saved.
 
 const BONES = DISSECTIONS.filter((l) => regionOn("male", regionIdOf(l.id), null).set), MUSCLES = DISSECTIONS.filter((l) => !BONES.includes(l));
-const PREVIEW = { devTools: false, preview: true, saves: false } as const;
+const PREVIEW = { devTools: false, preview: true, saves: false, me: null } as const;
 const card = "rounded-xl border-[1.5px] border-[#2c5a73] bg-[#0b1a28] p-4";
 const go = "inline-flex min-h-11 items-center rounded-lg border-[1.5px] px-4 text-[15px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4fd2ff]";
 

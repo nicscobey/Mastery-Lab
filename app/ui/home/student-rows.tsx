@@ -95,7 +95,7 @@ function TestRow({ t, now }: { t: HomeTestItem; now: Date }) {
           </Link>
           <p className="mt-0.5 text-slate-600">
             <ClassDot color={t.color} />
-            {t.className} · <strong className="text-slate-900">{t.kind === "quiz" ? "Quiz" : "Test"}</strong> · opens {when(t.opensAt, now)} · {lengthText(t.minutes)}
+            {t.className} · <strong className="text-slate-900">{t.kind === "quiz" ? "Quiz" : "Test"}</strong>{attemptText(t)} · opens {when(t.opensAt, now)} · {lengthText(t.minutes)}
           </p>
           {skills && (
             <p className="mt-0.5 text-slate-600" data-testid="home-test-skills">
@@ -130,7 +130,8 @@ export function OpenTestRows({ tests, now }: { tests: HomeTestItem[]; now: Date 
               {t.title}
             </Link>
             <p className="mt-0.5 text-slate-600">
-              {t.className} · {t.minutes} minutes · {t.closesAt ? `closes ${closes(t.closesAt, now)}` : "open now"}
+              {t.className}
+              {attemptText(t)} · {t.minutes} minutes · {t.closesAt ? `closes ${closes(t.closesAt, now)}` : "open now"}
               {t.status === "in_progress" && (
                 <>
                   {" "}
@@ -148,6 +149,9 @@ export function OpenTestRows({ tests, now }: { tests: HomeTestItem[]; now: Date 
     </ul>
   );
 }
+
+/** " · attempt 2": their teacher gave them another. */
+const attemptText = (t: HomeTestItem) => (t.attempt ? ` · attempt ${t.attempt}` : "");
 
 /** The day and time inside a sentence: "due tomorrow, 8:00 AM". */
 const when = (iso: string, now: Date) => dayTimeText(iso, now).replace(/^(Today|Tomorrow|Yesterday)/, (d) => d.toLowerCase());

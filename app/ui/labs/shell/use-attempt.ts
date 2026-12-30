@@ -30,6 +30,8 @@ export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: 
     setStatus(s);
     setAsking(s === "signed-out");
   };
+  // Refused by the check of who is signed in; `again` tries once more.
+  const [notMine, setNotMine] = useState<{ again: () => void } | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [scoring, setScoring] = useState(false);
   const [handInError, setHandInError] = useState<string | null>(null);
@@ -70,6 +72,7 @@ export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: 
   /**
    * The student's attempt from the server (`request`): opened with `onSaved`,
    * or, if it can't be (not a student, no server), run unsaved with `onLocal`.
+   * Refused by the check of who is signed in: neither, and LabSignIn says so.
    */
   const begin = async <Saved>(request: () => Promise<{ attempt: Saved } | AttemptError>, onSaved: (attempt: Saved) => void, onLocal: () => void) => {
     setConnecting(true);
@@ -79,6 +82,15 @@ export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: 
     // Signed out, an action can come back with nothing at all.
     const r = (await request().catch(() => failed)) ?? failed;
     if ("error" in r) {
+      if (r.error === "someone_else") {
+        setNotMine({
+          again: () => {
+            setNotMine(null);
+            void begin(request, onSaved, onLocal);
+          },
+        });
+        return;
+      }
       if (r.error === "unavailable" && (await isSignedOut())) {
         waiting.current = {
           again: () => void begin(request, onSaved, onLocal),
@@ -162,6 +174,7 @@ export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: 
   /** Signing in again without leaving the lab (LabSignIn, save-note.tsx). */
   const signIn = {
     asking,
+    notMine,
     who,
     ask: () => setAsking(true),
     close: () => {

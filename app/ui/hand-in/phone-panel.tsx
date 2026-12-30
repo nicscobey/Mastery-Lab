@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
+import { SomeoneElse } from "@/app/ui/someone-else";
 import { fromByteaHex } from "@/lib/hand-in/bytes";
 import { startHandInPhone, stopHandInPhone, type PhoneCode } from "@/lib/hand-in-phone-actions";
 
@@ -22,10 +23,14 @@ export type PhonePage = {
 
 const POLL_MS = 2500;
 
+/** The answer when the check of who is signed in refuses (lib/whose-page.ts). */
+const SOMEONE_ELSE = "someone-else";
+
 /** One call to the phone handoff's route (app/api/hand-in-phone); null when it didn't work (the next poll tries again). */
 async function phoneCall(body: Record<string, string>): Promise<unknown> {
   try {
     const res = await fetch("/api/hand-in-phone", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (res.status === 409) return SOMEONE_ELSE;
     if (!res.ok || !res.headers.get("content-type")?.includes("application/json")) return null;
     return await res.json();
   } catch {
@@ -34,8 +39,8 @@ async function phoneCall(body: Record<string, string>): Promise<unknown> {
 }
 
 /** Photos the phone sent that aren't in the draft yet (up to 4 at a time). */
-export async function claimPhonePages(assignmentId: string): Promise<PhonePage[]> {
-  const data = await phoneCall({ action: "claim", assignmentId });
+export async function claimPhonePages(assignmentId: string, /** Whose page this is. */ me: string): Promise<PhonePage[]> {
+  const data = await phoneCall({ action: "claim", assignmentId, me });
   if (!Array.isArray(data)) return [];
   return (data as Record<string, unknown>[]).flatMap((r) => {
     try {
@@ -60,11 +65,13 @@ export async function dropPhonePage(id: string): Promise<void> {
   await phoneCall({ action: "drop", id });
 }
 
-export function PhonePanel({ assignmentId, onPage, onClose, note = "It works for 15 minutes, and stops once you hand in. No sign-in on the phone." }: { /** A period's hand-in, or a submitted quiz or test (its attempt). */ assignmentId: string; onPage: (page: PhonePage) => void; onClose: () => void; note?: string }) {
+export function PhonePanel({ assignmentId, me, onPage, onClose, note = "It works for 15 minutes, and stops once you hand in. No sign-in on the phone." }: { /** A period's hand-in, or a submitted quiz or test (its attempt). */ assignmentId: string; /** Whose page this is. */ me: string; onPage: (page: PhonePage) => void; onClose: () => void; note?: string }) {
   const [phone, setPhone] = useState<PhoneCode | null>(null);
   const [svg, setSvg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState(true);
+  /** Refused by the check of who is signed in. */
+  const [notMine, setNotMine] = useState(false);
   const [received, setReceived] = useState(0);
   const [origin, setOrigin] = useState("");
   const onPageRef = useRef(onPage);
@@ -75,6 +82,7 @@ export function PhonePanel({ assignmentId, onPage, onClose, note = "It works for
   /** Shows a new code and its QR, or why there isn't one. */
   const show = async (r: Awaited<ReturnType<typeof startHandInPhone>>) => {
     if (!r.phone) {
+      setNotMine(r.someoneElse === true);
       setError(r.error ?? "Couldn't make a code. Try again.");
       return;
     }
@@ -83,15 +91,15 @@ export function PhonePanel({ assignmentId, onPage, onClose, note = "It works for
     setSvg(await QRCode.toString(link, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#0f172a", light: "#ffffff" } }));
     setPhone(r.phone);
   };
-  const make = () => startHandInPhone(assignmentId).then(show);
+  const make = () => startHandInPhone(assignmentId, me).then(show);
 
   // A code when the panel opens; it stops when the panel closes.
   useEffect(() => {
-    void startHandInPhone(assignmentId).then(show);
+    void startHandInPhone(assignmentId, me).then(show);
     return () => {
-      void stopHandInPhone(assignmentId);
+      void stopHandInPhone(assignmentId, me);
     };
-  }, [assignmentId]);
+  }, [assignmentId, me]);
 
   // Pick up the phone's photos while the page is in view.
   useEffect(() => {
@@ -99,11 +107,12 @@ export function PhonePanel({ assignmentId, onPage, onClose, note = "It works for
     let stopped = false;
     const tick = async () => {
       if (stopped || document.visibilityState === "hidden") return;
-      const pages = await claimPhonePages(assignmentId);
+      const pages = await claimPhonePages(assignmentId, me);
       if (stopped) return;
       pages.forEach((p) => onPageRef.current(p));
       if (pages.length) setReceived((n) => n + pages.length);
-      const data = await phoneCall({ action: "state", assignmentId });
+      const data = await phoneCall({ action: "state", assignmentId, me });
+      if (!stopped) setNotMine(data === SOMEONE_ELSE);
       if (!stopped && data && (data as { live: boolean; waiting: number }).live === false && (data as { waiting: number }).waiting === 0) setLive(false);
     };
     const timer = setInterval(() => void tick(), POLL_MS);
@@ -111,7 +120,7 @@ export function PhonePanel({ assignmentId, onPage, onClose, note = "It works for
       stopped = true;
       clearInterval(timer);
     };
-  }, [phone, assignmentId]);
+  }, [phone, assignmentId, me]);
 
   return (
     <section aria-labelledby="phone-heading" className="space-y-3 panel p-4" data-testid="phone-panel">
@@ -123,7 +132,9 @@ export function PhonePanel({ assignmentId, onPage, onClose, note = "It works for
           Stop using the phone
         </button>
       </div>
-      {error ? (
+      {notMine ? (
+        <SomeoneElse so="your phone’s photos don’t come here" then="press Use your phone again" mine="page" />
+      ) : error ? (
         <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
           {error}
         </p>

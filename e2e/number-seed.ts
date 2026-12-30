@@ -148,6 +148,13 @@ async function asTeacher<T>(c: NumberClass, work: (as: (sql: string, values: unk
   }
 }
 
+/** Units in the class, and a lab in none of them. Returns the lab's id. */
+export const addUnitsAndLab = (c: NumberClass, titles: string[]) =>
+  asTeacher(c, async (as) => {
+    for (const title of titles) await as("select public.create_unit($1, $2)", [c.courseId, title]);
+    return (await as("select public.add_lab_activity($1, null, 'titration') as id", [c.courseId]))[0].id;
+  });
+
 /** One more choice question (1 point) at the end of the draft quiz. */
 export const addDraftQuestion = (c: NumberClass, prompt: string) =>
   asTeacher(c, (as) => as("select public.create_test_question($1, null, $2, $3, 1, null, 1)", [c.draftQuizId, prompt, ["A", "B", "C", "D"]]));

@@ -764,6 +764,41 @@ test("18. Esc with the calculator open closes full screen: back to it as often a
   await expect.poll(() => kinds(c)).toEqual(["left window_blur", "returned", "left tab_hidden"]);
 });
 
+test("18b. Esc closes the box first and full screen 2 seconds later: not leaving; another tab or window right after Esc is", async ({ page }) => {
+  const c = await begin(page, "esc-slow");
+  await main(page).getByTestId("start-test").click();
+  const box = page.locator("[data-own-panel]");
+  /** The page hears Esc and closes the box (Playwright's Esc leaves full screen as it is). */
+  const escInBox = async () => {
+    await page.getByTestId("submit-test").click();
+    await expect(box).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+  };
+  const away = page.getByTestId("test-away");
+  await escInBox();
+  // As on a slow Mac, still closing full screen.
+  await page.waitForTimeout(2000);
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(away).toContainText("It doesn't count as leaving.");
+  expect(await kinds(c)).toEqual([]);
+  await away.getByRole("button").click();
+  await expect(away).toHaveCount(0);
+
+  // Another window right after Esc: the 5-second count, as ever.
+  await escInBox();
+  await popUp(page, true);
+  await expect(slip(page)).toBeVisible();
+  await popUp(page, false);
+  await expect(slip(page)).toHaveCount(0);
+
+  // Another tab right after Esc: locked.
+  await escInBox();
+  await otherTab(page);
+  await expect(locked(page)).toBeVisible();
+  await expect.poll(() => kinds(c)).toEqual(["left window_blur", "returned", "left tab_hidden"]);
+});
+
 test("19. a reload whose code takes 7 seconds isn't leaving; the fourth quick return locks", async ({ page }) => {
   const c = await start(page, "slow");
   await page.route(/\.js(\?|$)/, async (r) => {

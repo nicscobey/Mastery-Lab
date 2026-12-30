@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useTransition } from "@/app/ui/use-transition";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { SomeoneElse } from "@/app/ui/someone-else";
 import { LocalTime } from "@/app/ui/local-time";
 import { StudentQuestionPanel, type AnswerState } from "@/app/ui/video/student-question";
 import { useProgressSaver } from "@/app/ui/video/use-progress-saver";
@@ -34,14 +35,24 @@ import { formatTime, lengthLabel, playRange, VIDEO_STATUS_LABELS, watchButtonLab
 // header line says whether they're saved. Finished: a receipt with the
 // score and each question, and "Rewatch with answers".
 
-export function StudentVideo({ video, questions, now, back, ended = false }: { /** Its class has ended: watch it again, and nothing is saved. */ ended?: boolean; video: MyVideo; questions: StudentQuestions | null; now: number; back?: React.ReactNode }) {
+export function StudentVideo({ me, video, questions, now, back, ended = false }: { /** Its class has ended: watch it again, and nothing is saved. */ ended?: boolean; /** Whose page this is. */ me: string; video: MyVideo; questions: StudentQuestions | null; now: number; back?: React.ReactNode }) {
   const player = useRef<PlayerHandle>(null);
   const range = playRange(video);
-  const saver = useProgressSaver(ended || video.source === "drive" ? null : video.id);
+  const saver = useProgressSaver(ended || video.source === "drive" ? null : video.id, me);
   const [status, setStatus] = useState(video.status);
   const [length, setLength] = useState(watchLength(video));
   const [driveError, setDriveError] = useState<string | null>(null);
   const [marking, startMarking] = useTransition();
+  /** "I've watched it" was refused by the check of who is signed in. */
+  const [markNotMine, setMarkNotMine] = useState(false);
+  const mark = () =>
+    startMarking(async () => {
+      setDriveError(null);
+      const r = await markVideoWatched(video.id, me);
+      setMarkNotMine(r?.someoneElse === true);
+      if (r?.error) setDriveError(r.someoneElse ? null : r.error);
+      else setStatus("watched");
+    });
   const [qs, setQs] = useState<StudentQuestions | null>(questions);
   const [openId, setOpenId] = useState<string | null>(null);
   const [answerState, setAnswerState] = useState<AnswerState>("idle");
@@ -96,7 +107,7 @@ export function StudentVideo({ video, questions, now, back, ended = false }: { /
     await saver.flush();
     let r: AnswerResult;
     try {
-      r = await answerVideoQuestion(video.id, questionId, value);
+      r = await answerVideoQuestion(video.id, questionId, value, me);
     } catch {
       r = { ok: false, error: "", retry: true };
     }
@@ -182,6 +193,22 @@ export function StudentVideo({ video, questions, now, back, ended = false }: { /
           {video.source !== "drive" && !ended && <SaveLine state={saver.state} />}
         </p>
       </PageTop>
+
+      {(saver.state === "someone-else" || markNotMine) && (
+        <SomeoneElse
+          so="nothing you do on this page is being saved"
+          then="press Try again"
+          mine="page"
+          onTryAgain={
+            markNotMine
+              ? mark
+              : () => {
+                  setAnswerError(null);
+                  void saver.saveNow();
+                }
+          }
+        />
+      )}
 
       {video.problem && !finished && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status" data-testid="video-problem-note">
@@ -311,14 +338,7 @@ export function StudentVideo({ video, questions, now, back, ended = false }: { /
             type="button"
             className={primaryButtonClass}
             disabled={marking}
-            onClick={() =>
-              startMarking(async () => {
-                setDriveError(null);
-                const r = await markVideoWatched(video.id);
-                if (r?.error) setDriveError(r.error);
-                else setStatus("watched");
-              })
-            }
+            onClick={mark}
             data-testid="mark-watched"
           >
             {marking ? "Saving…" : "I've watched it"}
@@ -414,6 +434,8 @@ function SaveLine({ state }: { state: ReturnType<typeof useProgressSaver>["state
         ? "✓ Your place is saved"
         : state === "retrying"
           ? "Not saved, retrying…"
+          : state === "someone-else"
+            ? "Not saving"
           : state === "closed"
             ? "This video isn't open for you any more, so your place isn't saving. Go back to Home to see what's due."
             : null;
@@ -422,7 +444,7 @@ function SaveLine({ state }: { state: ReturnType<typeof useProgressSaver>["state
     <span
       role="status"
       className={`ml-auto rounded-full px-2.5 py-0.5 text-xs font-medium ${
-        state === "retrying" || state === "closed" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"
+        state === "retrying" || state === "closed" || state === "someone-else" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"
       }`}
       data-testid="video-save-state"
     >

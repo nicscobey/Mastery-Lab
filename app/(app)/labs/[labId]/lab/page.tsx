@@ -2,6 +2,7 @@ import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { NotYourRun } from "@/app/ui/labs/not-your-run";
 import { FirstVersionLoader } from "@/app/ui/labs/first-version-loader";
 import { LessonPlayer, type LessonRun } from "@/app/ui/lessons/lesson-player";
 import { DensityLoader } from "@/app/ui/labs/density/density-loader";
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: PageProps<"/labs/[labId]/lab"
 // (while that one is Coming soon: only a teacher's Preview, or in development),
 // or a first version (lib/labs/first-versions.ts: only a teacher's Preview).
 // The lab page (/labs/[labId]) links here with ?mode=guided|free, and
-// ?new=1 for "Start a new attempt instead". The test tools (?dev=1) are for
+// ?for= whose page the link was on, and ?new=1 for "Start a new attempt instead". The test tools (?dev=1) are for
 // development builds and a teacher's Preview (?preview=1): lib/labs/access.ts.
 // Exactly one screen tall (fits 1280×800).
 // A lesson plays here too (docs/lessons-design.md): lessonRun below.
@@ -36,6 +37,10 @@ export default function LabRunPage({ params, searchParams }: PageProps<"/labs/[l
       <Suspense fallback={<div className="min-h-0 flex-1 rounded-xl border border-slate-200 bg-slate-900" aria-busy="true" />}>
         {Promise.all([params, searchParams, labAccess(searchParams)]).then(async ([{ labId }, query, access]) => {
           const lab = getLab(labId);
+          // The page checks who is signed in before it opens (?for=).
+          if (lab && typeof query.for === "string" && query.for !== access.me) {
+            return <NotYourRun what={lab.lesson ? "lesson" : "lab"} own={labPageHref(labId, typeof query.assignment === "string" ? query.assignment : null)} />;
+          }
           if (lab?.lesson) return <LessonPlayer key={JSON.stringify(query)} lessonId={labId} title={lab.name} run={await lessonRun(labId, query, access)} />;
           // A student needs an assignment open to them, whatever address they typed.
           if (access.saves && lab?.status === "available") {
@@ -116,5 +121,5 @@ async function lessonRun(lessonId: string, query: Record<string, string | string
     return practice ? { kind: "practice", skill: practice, attemptId: attempt, practiced: one("practiced") ?? "" } : { kind: "explain", attemptId: attempt };
   }
   if (!assignment || !(await isAssigned(lessonId, assignment))) redirect(labPageHref(lessonId, assignment));
-  return { kind: "student", assignment, startNew: query.new === "1", fromEnd: query.new === "1" && query.from !== "start" };
+  return { kind: "student", me: access.me!, assignment, startNew: query.new === "1", fromEnd: query.new === "1" && query.from !== "start" };
 }

@@ -62,7 +62,7 @@ export default function StudentTestPage({ params, searchParams }: PageProps<"/te
 }
 
 async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNode; periodTestId: string; wants: "next" | "practice" | null }) {
-  await requireUser();
+  const user = await requireUser();
   const test = await getMyTest(periodTestId);
   if (!test) notFound();
   const kindWord = test.kind === "test" ? "test" : "quiz";
@@ -168,6 +168,7 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
   return (
     <TestTaker
       periodTestId={periodTestId}
+      me={{ id: user.id, kindWord }}
       release={test.release}
       // A practice retake needs no access code.
       needsCode={start.needsCode && !practice}

@@ -33,6 +33,7 @@ export function LabStartPanel({
   inProgress = {},
   initialMode,
   assignment = null,
+  me,
   phone = false,
   guidedText = MODE_TEXT.guided,
 }: {
@@ -43,6 +44,8 @@ export function LabStartPanel({
   initialMode?: LabMode;
   /** An assigned lab (phase 7): its attempts belong to that assignment. */
   assignment?: string | null;
+  /** Whose page this is. */
+  me: string;
   /** It works on a small screen too. */
   phone?: boolean;
   guidedText?: string;
@@ -95,7 +98,7 @@ export function LabStartPanel({
         </a>
       ) : current ? (
         <div className="space-y-2 text-center">
-          <a href={labRunHref(labId, mode, { assignment })} className={button} data-testid="lab-resume">
+          <a href={labRunHref(labId, mode, { assignment, me })} className={button} data-testid="lab-resume">
             Resume attempt {current.number} · {current.label}
           </a>
           <button type="button" onClick={() => setAskNew(true)} className="text-sm font-medium text-brand-700 underline-offset-2 hover:underline" data-testid="lab-start-new">
@@ -110,7 +113,7 @@ export function LabStartPanel({
               onClose={() => setAskNew(false)}
               strip={
                 <>
-                  <a href={labRunHref(labId, mode, { startNew: true, assignment })} className={secondaryButtonClass} data-testid="start-new-yes">
+                  <a href={labRunHref(labId, mode, { startNew: true, assignment, me })} className={secondaryButtonClass} data-testid="start-new-yes">
                     {START_NEW.yes}
                   </a>
                   <button type="button" onClick={() => setAskNew(false)} className={primaryButtonClass}>
@@ -124,7 +127,7 @@ export function LabStartPanel({
           )}
         </div>
       ) : (
-        <a href={labRunHref(labId, mode, { assignment })} className={button} data-testid="lab-enter">
+        <a href={labRunHref(labId, mode, { assignment, me })} className={button} data-testid="lab-enter">
           Enter the lab
         </a>
       )}

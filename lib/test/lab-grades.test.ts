@@ -73,6 +73,8 @@ test("lab picker: the class's subject (available first, coming soon after), or e
 
 test("an assigned lab opens in guided mode with its assignment", () => {
   assert.equal(labRunHref("titration", "guided", { assignment: "x" }), "/labs/titration/lab?mode=guided&assignment=x");
+  // On a student's page the link says whose page it is.
+  assert.equal(labRunHref("titration", "guided", { assignment: "x", me: "kim" }), "/labs/titration/lab?mode=guided&assignment=x&for=kim");
   assert.equal(labRunHref("titration", "free_play", { assignment: "x" }), "/labs/titration/lab?mode=free");
 });
 

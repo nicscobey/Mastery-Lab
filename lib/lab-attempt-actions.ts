@@ -30,8 +30,8 @@ export type HandInInput = HandIn<LabEvent, TrialData, AnswerValue>;
  * for that lab assignment (guided only; phase 7): it never touches free play
  * or another class's attempt.
  */
-export async function startLabAttempt(mode: "guided" | "free_play", startNew = false, assignmentId: string | null = null): Promise<LabAttemptResult> {
-  return startAttempt(TITRATION, mode, startNew, assignmentId);
+export async function startLabAttempt(mode: "guided" | "free_play", startNew = false, assignmentId: string | null = null, me: string | null = null): Promise<LabAttemptResult> {
+  return startAttempt(TITRATION, mode, startNew, assignmentId, me);
 }
 
 /** Hands the attempt in (a final save in the same call), then, for a guided attempt, scores it here on the server and stores the signed score (§5.2). */
