@@ -32,6 +32,12 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# The new notes view (Dec 29, 2026): NOT live
+
+Branch `claude/notes-view`, on `claude/scroll-shadow`. Every slide as the class sees it, the handout and answer
+key as the pages they print on, black and white printing, and a teacher's own page in place of STEMwise's. One
+migration, December 14, 2027, 23:58. `docs/review/notes-view.md`.
+
 # Does Find lose what you type? (Dec 29, 2026): tests only
 
 Branch `claude/find-keeps-words`, on `claude/scroll-shadow`. No: one test was steadied and one added; the app is
