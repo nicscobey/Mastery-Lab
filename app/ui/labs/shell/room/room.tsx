@@ -8,7 +8,6 @@ import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLigh
 import { useGlass, useMaterial } from "../stage/materials";
 import { bottleProfile } from "../../equipment/reagent-bottle/model";
 import { isRich, type Quality } from "../stage/quality";
-import { skipUnlitByWindow } from "./window-light";
 import { StaticGroup } from "../stage/static-group";
 import {
   ceilingTileTexture,
@@ -47,7 +46,6 @@ let areaLightsReady = false;
 function useAreaLights() {
   if (!areaLightsReady) {
     RectAreaLightUniformsLib.init();
-    skipUnlitByWindow();
     areaLightsReady = true;
   }
 }
