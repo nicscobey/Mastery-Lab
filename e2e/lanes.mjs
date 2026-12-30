@@ -28,6 +28,7 @@ export const LANES = [
   { name: 'd', prefixes: ['81', '90', '91', '92', '93', '95'] },
   { name: 'e', prefixes: ['87', '88', '89'] },
   // 17 of lane b's 42 minutes in the cloud (Dec 26, 2026).
+  // 82-shared-start came from here to lane c, which took 24: 11 of this lane's 42 minutes (Dec 30, 2026).
   { name: 'f', prefixes: ['85'] },
   // The library and notes made here, from lane a, which took 37 of its 45 minutes
   // before the notes came (Dec 28, 2026).

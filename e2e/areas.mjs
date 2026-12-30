@@ -95,7 +95,7 @@ export const SPEC_PAGES = {
   '92-close-semester.both': ['login', 'admin', 'classes/*', 'classes/*/grades/**'],
   '93-quarters.both': ['login', 'admin', 'classes/*/grades/**', 'classes/*/settings/**', 'classes/*/practice/**'],
   '85-shared-browser.both': ['login', 'videos/**', 'hand-ins/*/**', 'api/video-progress', 'api/hand-in-phone'],
-  '85-shared-start.both': ['login', 'tests/*/**', 'labs/**', 'assignments/*', 'attempts/*'],
+  '82-shared-start.both': ['login', 'tests/*/**', 'labs/**', 'assignments/*', 'attempts/*'],
   '85-test-alerts.both': ['profile'],
   '85-lab-saves': ['login', 'labs/**', 'tests/*/**'],
   '83-leaving-a-test': ['login', '', 'tests/*/**', 'classes/*/tests/**', 'api/waiting/**', 'api/test-events/**'],

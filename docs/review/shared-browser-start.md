@@ -53,7 +53,7 @@ With two made-up students in one period, and a quiz neither has started:
 
 ## Checked (Dec 30)
 
-- `85-shared-start`, ten tests (two for quizzes, two for lessons, practice, practice what you missed, three labs, and the
+- `82-shared-start`, ten tests (two for quizzes, two for lessons, practice, practice what you missed, three labs, and the
   way to their own lab), and "Hand in again" added to `85-shared-browser`: 15 of 15 in Chromium and WebKit.
   With the check switched off, all 11 that cover this fail.
 - Nearby, Chromium, on a fresh test database: quizzes and tests, practice, lessons, the unlabeled jar, the
