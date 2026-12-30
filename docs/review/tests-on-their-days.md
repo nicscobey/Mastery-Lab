@@ -45,3 +45,6 @@ column. This app without the migration shows tests with a due time only on the d
 - In Chromium: 01, 07, 15 to 18, 21 to 23, 26, 51, 83 (leaving), 88-look, 89-co-teachers, 98-home-news and 98-needs-grading. In WebKit: 98-home-news and
   83-leaving-and-score.
 - Not run: GitHub's full checks, and Mac-only.
+- After joining `claude/scroll-shadow` (9eccdc85): types, lint, 1,538 unit tests (all but the safe-fetch file) and the
+  build; in Chromium 98-tests-on-their-days, 89-scroll-shadow, 89-tabs-line, 98-home-news, 83 (leaving), 85-early-typing
+  and 88-look; in WebKit the first three. No migration changed, so the database suite wasn't run again.
