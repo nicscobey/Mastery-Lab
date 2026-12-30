@@ -20,8 +20,9 @@ Standard. The link left out which class it was for. Now it says it, as the
 - As a student: the same list, from the lab's page into the lab.
 
 Checked: types, lint on the changed files, 1,542 of 1,542 unit tests, and the 14 dissection
-database tests, which run as the student. Not run yet: the two new browser tests (they need
-the Mac), and the full suite.
+database tests, which run as the student. On the MacBook Pro, 42 of 42 browser tests in
+Chromium: the dissection table, with the two new ones, and labs in units. Not run: the full
+suite (not pushed).
 
 ## Hand test
 
