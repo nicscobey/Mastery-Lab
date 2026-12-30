@@ -36,3 +36,12 @@ column. This app without the migration shows tests with a due time only on the d
 3. Press Close now on one you're done with, and confirm. It leaves the list, and a message says so.
 4. Assign a quiz to open today with no due date. It's in Happening now today, and not tomorrow.
 5. As a student, start one from an earlier day. It's back in Happening now until the student finishes.
+
+## Checks (in the cloud container)
+
+- The full database suite, unit tests, types, lint and the production build.
+- `e2e/98-tests-on-their-days` in Chromium and WebKit: the days, a later grade lock, Close now, a make-up after the
+  period closed, a student waiting to be let back in, a helper, a student.
+- In Chromium: 01, 07, 15 to 18, 21 to 23, 26, 51, 83 (leaving), 88-look, 89-co-teachers, 98-home-news and 98-needs-grading. In WebKit: 98-home-news and
+  83-leaving-and-score.
+- Not run: GitHub's full checks, and Mac-only.
