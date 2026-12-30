@@ -85,6 +85,8 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
     missing: rows.filter((r) => r.status === "missing").length,
   };
   const name = kindLabel(test.kind).toLowerCase();
+  // Questions a teacher grades are left out of By question and By skill.
+  const noNumbers = counts.submitted === 0 ? "Nobody has submitted yet." : `There are no numbers here, because a teacher grades every question on this ${name}. Each student’s points are on their paper.`;
   const graded = test.assignments.some((a) => a.periodId === periodId && a.graded);
 
   return (
@@ -186,7 +188,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
 
         <Card title="By question" description="Hardest first, from submitted papers. A random block's questions reach only some students.">
           {items.length === 0 ? (
-            <p className="px-5 py-4 text-sm text-slate-500">Nobody has submitted yet.</p>
+            <p className="px-5 py-4 text-sm text-slate-500">{noNumbers}</p>
           ) : (
             <ol className="divide-y divide-slate-100" data-testid="test-items">
               {items.map((i) => (
@@ -230,7 +232,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
             </EditorsOnly>
           )}
           {skills.length === 0 ? (
-            <p className="px-5 py-4 text-sm text-slate-500">Nobody has submitted yet.</p>
+            <p className="px-5 py-4 text-sm text-slate-500">{noNumbers}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="site-table w-full text-sm" data-testid="test-skills">

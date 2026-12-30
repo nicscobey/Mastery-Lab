@@ -185,6 +185,30 @@ export const openLists = (c: NumberClass) =>
     return id;
   });
 
+/** "Typed quiz", given to the class's period: one typed answer, which the teacher grades. */
+export const typedOnlyQuiz = (c: NumberClass) =>
+  asTeacher(c, async (as) => {
+    const [{ id }] = await as("select public.create_test($1, null, 'Typed quiz', 'quiz') as id", [c.courseId]);
+    await as("select public.create_test_spec_question($1, null, 'written', 'Why is water polar?', $2::jsonb, null, 2)", [id, JSON.stringify({ min: null, max: null, spell: true, looking: null })]);
+    await as("select public.publish_test($1)", [id]);
+    const [{ id: given }] = await as("select public.assign_test($1, $2, now() - interval '1 hour', now() + interval '1 day', true, '{}', 'on_submit', true) as id", [id, c.periodId]);
+    return { id, given };
+  });
+
+/** The class's student takes a quiz and submits it. */
+export async function submitQuiz(c: NumberClass, given: string): Promise<void> {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open(`e2e-number-take-${Math.random().toString(36).slice(2, 7)}`);
+  try {
+    const [{ id }] = await s.owner("select id from auth.users where email = $1", [c.studentEmail]);
+    const [{ r }] = await s.as(id, "select public.start_assessment_attempt($1, null) as r", [given]);
+    await s.as(id, "select public.submit_assessment_attempt($1)", [r.attempt_id]);
+  } finally {
+    await s.close();
+  }
+}
+
 /** The quiz's attempts ran out of time a minute ago. */
 export const runOutOfTime = async (periodQuizId: string): Promise<void> => {
   const local = localSupabase();

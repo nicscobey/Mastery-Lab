@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closeTour, writeNew } from "./helpers";
-import { seedNumberClass, type NumberClass } from "./number-seed";
+import { seedNumberClass, submitQuiz, typedOnlyQuiz, type NumberClass } from "./number-seed";
 import { seed } from "./seed-data";
 
 // Typed answers and paper answers (docs/review/question-types.md, part 5):
@@ -226,4 +226,20 @@ test("7. points given again after an answer got lost: the newest count, with no 
   await expect(page.getByTestId("confirm")).toHaveCount(0);
   await open();
   await expect(card.getByRole("button", { name: /^2 of 3 points/ })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("8. only typed questions: the results say why By question and By skill have no numbers", async ({ page }) => {
+  const quiz = await typedOnlyQuiz(c);
+  await signIn(page, c.teacherEmail);
+  await closeTour(page);
+  const results = `/classes/${c.courseId}/tests/${quiz.id}/periods/${c.periodId}`;
+  const nobody = page.getByText("Nobody has submitted yet.");
+  const why = page.getByText("There are no numbers here, because a teacher grades every question on this quiz. Each student’s points are on their paper.");
+  await page.goto(results);
+  await expect(nobody).toHaveCount(2);
+  await expect(why).toHaveCount(0);
+  await submitQuiz(c, quiz.given);
+  await page.goto(results);
+  await expect(why).toHaveCount(2);
+  await expect(nobody).toHaveCount(0);
 });
