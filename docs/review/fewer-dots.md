@@ -72,7 +72,11 @@ Each way was measured against a very fine picture of the same frozen moment
   branch doesn't touch. The test made its lab due four days ahead and looked
   for it under "Done this week" on My work, so it failed from Thursday to
   Sunday. The lab is now due this week, and the test checks the same things.
-  The full run after that fix: see the branch's latest run.
+  The full run after that fix ([run](https://github.com/nicscobey/Mastery-Lab/actions/runs/52883168770),
+  `1758d879`): 1,466 passed, 0 failed, 24 skipped.
+- That first run also failed once in `85-shared-browser` (WebKit), where the test
+  looks a moment too early. It passed in the second run, and its fix is on
+  `claude/next-fixes`.
 
 Not checked: a computer other than this Mac.
 
