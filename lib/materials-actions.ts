@@ -5,6 +5,7 @@ import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import type { MaterialKind } from "@/lib/materials";
+import { isSubmitChoice, type SubmitChoice } from "@/lib/submit-by";
 import { createClient } from "@/lib/supabase/server";
 
 // What Materials, the Find box and a thing's Unit box change
@@ -97,6 +98,16 @@ export async function markNotFinished(courseId: string, activityId: string, notF
   await requireTeacher();
   if (!isUuid(courseId) || !isUuid(activityId) || typeof notFinished !== "boolean") return invalid;
   const { error } = await (await createClient()).rpc("set_not_finished", { p_activity_id: activityId, p_not_finished: notFinished });
+  if (error) return { error: explain(error) };
+  refresh(courseId);
+  return { ok: true };
+}
+
+/** How students submit these hand-ins, all at once (docs/how-submitted-design.md). */
+export async function setSubmitBy(courseId: string, handInIds: string[], value: SubmitChoice): Promise<MaterialResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !Array.isArray(handInIds) || handInIds.length === 0 || handInIds.length > 200 || !handInIds.every(isUuid) || !isSubmitChoice(value)) return invalid;
+  const { error } = await (await createClient()).rpc("set_submit_by", { p_hand_in_ids: handInIds, p_value: value });
   if (error) return { error: explain(error) };
   refresh(courseId);
   return { ok: true };

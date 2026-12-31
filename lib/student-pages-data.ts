@@ -19,6 +19,8 @@ import {
 import { linkedResources, type LinkedResource } from "@/lib/resources-data";
 import { allRows } from "@/lib/supabase/rows";
 import { getHomeDismissals, stillDismissed } from "@/lib/home-dismissals";
+import { isAwaiting, submitByOf, type PaperState, type SubmitBy } from "@/lib/submit-by";
+import { getSubmitWays } from "@/lib/submit-ways-data";
 import { createClient } from "@/lib/supabase/server";
 import { forStudents, type PartName } from "@/lib/notes";
 import { isNoteKind, type NoteKind } from "@/lib/unit-notes";
@@ -93,9 +95,15 @@ export type StudentHandInInfo = {
   late: boolean;
   /** The last time to hand in (null: any time). */
   closeAt: string | null;
+  /** Its paper: checked in, marked missing, or not checked yet. */
+  paper: PaperState;
 };
 
 export type StudentAssignment = {
+  /** How it's submitted (docs/how-submitted-design.md). */
+  submitBy: SubmitBy;
+  /** On paper, past due and not checked in yet: not Missing until the teacher says so. */
+  awaiting?: boolean;
   /** Practice: the assignment id. Lab: the lab assignment id. Test: the test in the period. Video: the video in the period. */
   id: string;
   kind: "practice" | "lab" | "test" | "video" | "handin";
@@ -415,7 +423,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
   if (courseIds.length === 0) return [];
   const periodIds = periods.map((p) => p.periodId);
 
-  const [courses, mine, links, inProgress, statuses, progress, recent, myLabs, labAttempts, myTests, myVideos, myHandIns, upcomingRows] = await Promise.all([
+  const [courses, mine, links, inProgress, statuses, progress, recent, myLabs, labAttempts, myTests, myVideos, myHandIns, upcomingRows, ways] = await Promise.all([
     supabase.from("courses").select(COURSE).in("id", courseIds).order("position", { referencedTable: "units" }),
     supabase.from("my_assignments").select("*").in("class_id", periodIds),
     allRows(() =>
@@ -449,10 +457,11 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
       .in("class_id", periodIds),
     supabase
       .from("my_hand_ins")
-      .select("hand_in_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, effective_due_at, close_at, status, draft_pages, page_count, late, excused")
+      .select("hand_in_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, effective_due_at, close_at, status, draft_pages, page_count, late, excused, submit_by, paper")
       .in("class_id", periodIds),
     // U4: what opens later. Never stops the page.
     supabase.rpc("my_upcoming_work"),
+    getSubmitWays(),
   ]);
   for (const r of [courses, mine, links, statuses, progress, recent, myLabs, myVideos, myHandIns]) {
     if (r.error) throw new Error("Could not load your classes.");
@@ -508,6 +517,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
       ...base,
       id,
       kind: "practice" as const,
+      submitBy: "online" as const,
       lab: null,
       reviewId,
       periodId: row.class_id as string,
@@ -540,6 +550,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
     assignments.push({
       id: row.lab_assignment_id as string,
       kind: "lab",
+      submitBy: "online",
       lab: {
         studentId,
         labId,
@@ -591,6 +602,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
     assignments.push({
       id: row.video_assignment_id as string,
       kind: "video",
+      submitBy: "online",
       video: {
         status,
         lengthSeconds: end === null ? null : Math.max(0, end - start),
@@ -631,15 +643,23 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
     const dueAt = (row.effective_due_at as string | null) ?? null;
     const period = coursePeriod.get(row.class_id as string);
     const handedIn = status === "handed_in";
+    const submitBy = submitByOf("handin", row.submit_by as string)!;
+    const paper = row.paper as PaperState;
+    const pastDue = dueAt !== null && Date.parse(dueAt) < now.getTime();
+    // Done in class: over once its time is.
+    const over = submitBy === "class" && pastDue;
     assignments.push({
       id: row.hand_in_assignment_id as string,
       kind: "handin",
+      submitBy,
+      awaiting: row.excused !== true && isAwaiting({ submitBy, paper, handedIn, dueAt }, now.getTime()),
       handIn: {
         status,
         draftPages: Number(row.draft_pages ?? 0),
         pageCount: row.page_count === null ? null : Number(row.page_count),
         late: row.late === true,
         closeAt: (row.close_at as string | null) ?? null,
+        paper,
       },
       lab: null,
       reviewId: "",
@@ -657,7 +677,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
       inProgressAttemptId: null,
       answered: status !== "not_started",
       excused: row.excused === true,
-      state: handedIn || row.excused === true ? "done" : dueAt !== null && Date.parse(dueAt) < now.getTime() ? "past_due" : "open",
+      state: handedIn || over || row.excused === true ? "done" : pastDue ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
       activityId: (row.activity_id as string | null) ?? null,
@@ -678,6 +698,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
     assignments.push({
       id: row.assessment_assignment_id as string,
       kind: "test",
+      submitBy: submitByOf("test", ways.get(row.assessment_assignment_id as string))!,
       lab: null,
       test: {
         kind: row.kind as "quiz" | "test",

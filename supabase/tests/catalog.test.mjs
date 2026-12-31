@@ -141,6 +141,8 @@ const RPCS = [
   'update_hand_in_assignment', 'set_hand_in_assignment_archived', 'set_hand_in_student_due', 'add_hand_in_page',
   'arrange_hand_in_pages', 'remove_hand_in_page', 'hand_in_work', 'start_hand_in_again', 'begin_hand_in_stitch',
   'finish_hand_in_stitch', 'dismiss_hand_in_attention',
+  // How each one is submitted: online, on paper, either one, in class (docs/how-submitted-design.md).
+  'set_submit_by', 'submit_ways', 'check_in_papers', 'papers_to_check_in',
   // H2: the phone handoff (the computer's side; the phone's three are also anon's).
   'start_hand_in_phone', 'stop_hand_in_phone', 'claim_hand_in_phone_pages', 'drop_hand_in_phone_page', 'hand_in_phone_state',
   'redeem_hand_in_phone_code', 'hand_in_phone_info', 'add_hand_in_phone_page',
@@ -325,7 +327,7 @@ const VIEW_HELPERS = [
   // A practice's % over time, with work carried from another period.
   'practice_steps',
   // Hand-ins: a student's own due time and last time to hand in.
-  'hand_in_due_at', 'hand_in_close_at',
+  'hand_in_due_at', 'hand_in_close_at', 'paper_state',
 ];
 const DEFERRED_TRIGGER_FUNCTIONS = [
   'tg_check_assignment_has_objectives', 'tg_check_deadline_consistency', 'tg_check_enrollment_events',
@@ -348,10 +350,10 @@ after(async () => {
   await s.close();
 });
 
-test('198 tables, all with RLS enabled', async () => {
+test('199 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 198);
+  assert.equal(rows.length, 199);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -366,10 +368,10 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses', 'hand_in_score_log', 'work_who_next']);
 });
 
-test('authenticated: SELECT on 175 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 176 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 175);
+  assert.equal(full.length, 176);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -406,7 +408,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 608 RPCs, 71 RLS helpers and 19 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 612 RPCs, 71 RLS helpers and 20 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -462,6 +464,8 @@ test('function security configuration', async () => {
     'private.hand_in_group', 'private.tg_group_work', 'private.tg_groups_follow_enrollment', 'private.tg_only_given',
     'private.tg_member_score_worth', 'private.tg_share_grade', 'private.tg_share_stitch', 'private.tg_who_joins', 'private.tg_work_assigned', 'private.tg_work_unassigned',
     ...DEFERRED_TRIGGER_FUNCTIONS.map((n) => `private.${n}`),
+    // Whether a paper came in, asked by the hand-in views: a typed score says so, and students can't read those.
+    'private.paper_state',
     // Refuses changes to a closed class, whose rows the caller may not be able to read.
     'private.tg_closed_class',
   ].sort();

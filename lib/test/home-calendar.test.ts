@@ -31,6 +31,7 @@ const hw = (over: Partial<Parameters<typeof calendarItems>[0][number]> = {}) => 
   dueAt: iso(2026, 12, 18, 22),
   finished: false,
   page: "/practice/p1",
+  submitBy: "online" as const,
   ...over,
 });
 
@@ -63,6 +64,7 @@ test("calendar items: dated homework on its due day, quizzes and tests in bold o
         color: "amber",
         status: "upcoming",
         opensAt: iso(2026, 12, 18, 9, 55),
+        submitBy: "online",
         href: "/tests/t1",
       },
     ],

@@ -16,8 +16,11 @@ import {
   startOfDay,
   visibleRange,
   weekDays,
+  NOT_CHECKED,
   type CalendarItem,
 } from "@/lib/home-calendar";
+import { SubmitWord } from "@/app/ui/submit-by";
+import { SUBMIT_WORDS } from "@/lib/submit-by";
 import { classColorHex } from "@/lib/student-home";
 import { noSchoolDays } from "@/lib/student-home-actions";
 
@@ -349,6 +352,7 @@ export function HomeCalendar({
                     {i.title}
                   </Link>
                   <span className="text-sm text-slate-500">{i.className}</span>
+                  <SubmitWord by={i.submitBy} whole className="text-sm text-navy" />
                   <span className={`text-sm ${toneClass[i.status.tone]}`}>{statusText(i)}</span>
                 </li>
               ))}
@@ -372,7 +376,7 @@ const kindWord = (i: CalendarItem) => (i.kind === "quiz" ? "Quiz: " : i.kind ===
 
 /** "Due 10:00 PM", "Opens 9:55 AM", "Done", "Missing", "Late", "Open". */
 function statusText(i: CalendarItem): string {
-  if (i.status.tone !== "due" || i.status.word === "Open") return i.status.word;
+  if (i.status.tone !== "due" || i.status.word === "Open" || i.status.word === NOT_CHECKED) return i.status.word;
   return `${i.bold ? "Opens" : "Due"} ${i.status.word}`;
 }
 
@@ -439,10 +443,11 @@ function DayCell({
                 i.bold ? "font-bold" : ""
               }`}
               style={{ borderLeftColor: classColorHex(i.color) }}
-              title={`${kindWord(i)}${i.title} · ${i.className} · ${statusText(i)}`}
+              title={`${kindWord(i)}${i.title} · ${i.className} · ${SUBMIT_WORDS[i.submitBy]} · ${statusText(i)}`}
             >
               {kindWord(i)}
               {i.title}
+              <SubmitWord by={i.submitBy} className="block truncate font-normal text-navy" />
               <span className={`block truncate font-normal ${toneClass[i.status.tone]}`}>{statusText(i)}</span>
             </Link>
           </li>
@@ -518,6 +523,11 @@ function PhoneWeek({
         </div>
       </div>
       <div className="mt-3 space-y-3" data-testid="calendar-week-list">
+        {days.some((d) => items.get(dayKey(d))?.length) && (
+          <p className="-mb-2 pr-2 text-right text-xs font-semibold text-slate-600" aria-hidden="true">
+            Submit
+          </p>
+        )}
         {days.map((d) => {
           const list = items.get(dayKey(d)) ?? [];
           const off = offDays.get(dayKey(d)) === true;
@@ -540,11 +550,14 @@ function PhoneWeek({
                       className={`flex items-center gap-2 rounded-md border-l-4 bg-slate-50 px-2 py-1.5 text-sm text-slate-900 ${i.bold ? "font-bold" : "font-medium"}`}
                       style={{ borderLeftColor: classColorHex(i.color) }}
                     >
-                      <span className="min-w-0 flex-1 truncate">
-                        {kindWord(i)}
-                        {i.title}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">
+                          {kindWord(i)}
+                          {i.title}
+                        </span>
+                        <span className={`block text-xs font-normal ${toneClass[i.status.tone]}`}>{statusText(i)}</span>
                       </span>
-                      <span className={`shrink-0 text-xs font-normal ${toneClass[i.status.tone]}`}>{statusText(i)}</span>
+                      <SubmitWord by={i.submitBy} className="max-w-24 shrink-0 text-right text-sm font-normal text-slate-900" />
                     </Link>
                   </li>
                 ))}

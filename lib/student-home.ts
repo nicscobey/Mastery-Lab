@@ -2,6 +2,8 @@
 // due times. Pure functions, run in the student's browser (their local
 // dates); unit-tested in lib/test/student-home.test.ts.
 
+import { SUBMIT_PHRASES, type SubmitBy } from "@/lib/submit-by";
+
 /** School days are weekdays until a school calendar exists (Q3). */
 export const isSchoolDay = (d: Date) => d.getDay() !== 0 && d.getDay() !== 6;
 
@@ -307,6 +309,8 @@ export type FeedEvent = {
   startsAt: string;
   /** Tests: their close (null: no close time, shown as 1 hour). Homework: null (15 minutes long). */
   endsAt: string | null;
+  /** How it's submitted. */
+  submitBy?: SubmitBy | null;
   url: string;
 };
 
@@ -347,7 +351,7 @@ export function icalFeed(events: FeedEvent[], generatedAt: string): string {
       ? (e.endsAt ?? new Date(Date.parse(start) + 60 * 60_000).toISOString())
       : new Date(Date.parse(start) + 15 * 60_000).toISOString();
     const summary = isTest ? `${e.kind === "quiz" ? "Quiz" : "Test"}: ${e.title} (${e.className})` : `Due: ${e.title} (${e.className})`;
-    const description = [e.period, isTest ? (e.endsAt ? null : "Open until your teacher closes it") : null].filter(Boolean).join("\n");
+    const description = [e.period, e.submitBy ? SUBMIT_PHRASES[e.submitBy] : null, isTest ? (e.endsAt ? null : "Open until your teacher closes it") : null].filter(Boolean).join("\n");
     lines.push(
       "BEGIN:VEVENT",
       `UID:${e.kind === "quiz" || e.kind === "test" ? "test" : e.kind}-${e.id}@stemwise`,

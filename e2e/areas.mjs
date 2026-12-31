@@ -127,6 +127,7 @@ export const SPEC_PAGES = {
   '88-class-overview.both': ['login', 'classes/*', 'classes/*/overview/**', 'classes/*/work/**', 'family/**', 'resources/*/**', 'tests/*', 'labs/*'],
   '89-co-teachers.both': ['', 'login', 'classes', 'classes/*/**', 'class-news/**', 'resources/*/**'],
   '88-look': ['library/**', '', 'login', 'signup', 'classes', 'classes/*/**', 'assignments/*', 'labs/**', 'profile/**'],
+  '89-how-submitted.both': ['', 'login', 'coming-up', 'classes/*', 'classes/*/overview/**', 'classes/*/work/**', 'classes/*/units/**', 'classes/*/materials/**', 'classes/*/hand-ins/**', 'hand-ins/*/**', 'family/**', 'cal/**'],
   '89-tabs-line.both': ['login', 'classes/*', 'classes/*/tests/**', 'classes/*/practice/**', 'classes/*/videos/**', 'classes/*/hand-ins/**', 'family/**'],
   '89-scroll-shadow.both': ['login', 'classes/*/resources/**', 'classes/*/grades/**', 'classes/*/notes/**', 'print/**', 'tests/*/**', 'family/**'],
   '88-shows-sooner': ['classes/*/units/**'],

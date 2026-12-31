@@ -107,7 +107,7 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
         <ActionButton key={p.id} action={setHandInPeriodArchived.bind(null, courseId, p.id, false)} label="Restore" pendingLabel="Restoring…" />
       ) : (
         <span key={p.id} className="inline-flex flex-wrap justify-end gap-1">
-          {!students.some((s) => s.assignmentId === p.id && s.version !== null) && <UnassignButton courseId={courseId} kind="handin" assignmentId={p.id} label={p.label} />}
+          {!students.some((s) => s.assignmentId === p.id && (s.version !== null || s.paper !== null)) && <UnassignButton courseId={courseId} kind="handin" assignmentId={p.id} label={p.label} />}
           <ActionButton
             action={setHandInPeriodArchived.bind(null, courseId, p.id, true)}
             label="Archive"

@@ -5,6 +5,8 @@ import { getAttentionFlags, targetOf } from "@/lib/attention";
 import { getWatchList } from "@/lib/dashboard";
 import { getSharedClasses } from "@/lib/class-staff-data";
 import { getHomeDismissals, stillDismissed } from "@/lib/home-dismissals";
+import { submitByOf } from "@/lib/submit-by";
+import { getSubmitWays } from "@/lib/submit-ways-data";
 import { attentionRows, type AttentionRow, type DatedWork, type DayPeriod } from "@/lib/home-items";
 import { getLab } from "@/lib/labs/registry";
 import { toGradeItems, type ToGradeItem } from "@/lib/needs-grading";
@@ -49,7 +51,7 @@ export const getTeacherDay = cache(async (): Promise<DayPeriod[]> => {
 export const getDatedWork = cache(async (): Promise<DatedWork[]> => {
   await io();
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("teacher_dated_work");
+  const [{ data, error }, ways] = await Promise.all([supabase.rpc("teacher_dated_work"), getSubmitWays()]);
   if (error) throw new Error("Could not load your coming work.");
   return ((data ?? []) as Row[]).map((r) => ({
     kind: r.kind as DatedWork["kind"],
@@ -63,6 +65,7 @@ export const getDatedWork = cache(async (): Promise<DatedWork[]> => {
     period: r.period as string,
     title: r.kind === "lab" ? (getLab(r.lab_id as string)?.name ?? "Lab") : (r.title as string),
     testKind: (r.test_kind as DatedWork["testKind"]) ?? null,
+    submitBy: submitByOf(r.kind as string, ways.get(r.activity_id as string)),
     opensAt: r.opens_at as string,
     dueAt: (r.due_at as string | null) ?? null,
     testDueAt: (r.test_due_at as string | null) ?? null,

@@ -140,6 +140,8 @@ export const studentNotesPath = (noteId: string, show?: "finished" | null) => wi
 /** Notes made here, on paper: the handout, the answer key, or (for a teacher) the slides. */
 export const printNotesPath = (noteId: string, part: "student" | "finished" | "slides") => `/print/notes/${noteId}?part=${part}`;
 // Hand-ins (a `hand_ins` row, placed in a class as an activity: docs/hand-in-grader-calendar-design.md).
+/** Where the teacher checks in papers (docs/how-submitted-design.md). */
+export const checkInPath = (courseId: string, handInId: string, assignmentId?: string) => `/classes/${courseId}/hand-ins/${handInId}/check-in${assignmentId ? `?period=${assignmentId}` : ""}`;
 export const handInPath = (courseId: string, handInId: string, tab?: "instructions" | "settings" | "periods" | "results") =>
   withQuery(`/classes/${courseId}/hand-ins/${handInId}`, { tab });
 /** The student's page for a hand-in in their period (a `hand_in_assignments` row). */

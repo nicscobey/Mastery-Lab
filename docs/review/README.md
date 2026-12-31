@@ -1,5 +1,8 @@
 # Waiting for you
 
+- **How each assignment is submitted** (`claude/how-submitted`, not live): Online,
+  On paper, Either one or In class, shown wherever work is listed, and Check in
+  papers. One database change. A 9-step hand test is in `how-submitted.md`.
 - **Three bone lists for the bone labs** (`claude/anatomy-bone-levels`, live since Dec 29 (evening), `9eccdc85`):
   look at the drawing of adding one lab by itself, and check the new bones'
   facts. See `anatomy-bone-levels.md`.

@@ -621,7 +621,7 @@ function PageRow({ page, change, units = [] }: { page: ImportItem; change: Chang
                     ? "A video lesson that needs its video. You can't assign it until you add one."
                   : page.target === "hand_in"
                     ? `A hand-in${(g?.points ?? 0) > 0 ? ` worth ${pointsText(g!.points!)}` : ""}${page.files.length ? `, with ${countOf(page.files.length, "file")}` : ""}.${
-                        g?.handsIn === "paper" ? " On paper or in class in Canvas: type its scores in Grades, or let students send a photo." : ""
+                        g?.handsIn === "paper" ? " Students submit it on paper, as in Canvas. You can change that in its Settings." : ""
                       }${g?.fileTypes ? ` Takes ${fileTypesText(g.fileTypes).replace(/^Photos/, "photos")}, as in Canvas.` : ""}`
                   : `Becomes a draft resource${page.files.length ? `, with ${countOf(page.files.length, "file")}` : ""}.`}
             </p>

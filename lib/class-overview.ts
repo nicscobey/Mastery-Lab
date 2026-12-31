@@ -1,5 +1,6 @@
 import { getLab } from "@/lib/labs/registry";
 import type { WorkLike } from "@/lib/student-unit-page";
+import { submitByOf, takesPaper, type SubmitBy } from "@/lib/submit-by";
 import { lessonMark } from "@/lib/lessons/kind";
 
 // The class's Overview page (docs/class-overview-design.md): the shapes its
@@ -35,6 +36,8 @@ export type KeyDate = {
   minutes: number | null;
   note: string;
   excused: boolean;
+  /** How it's submitted; null for a day the teacher added. */
+  submitBy: SubmitBy | null;
 };
 
 export type Objective = { id: string; title: string; status: "proficient" | "developing" | "not_started" };
@@ -57,7 +60,7 @@ export type ClassOverview = {
 };
 
 /** One piece of a student's work, for their parent: how it stands, never a score. */
-export type FamilyWork = WorkLike & { test: "quiz" | "test" | null; excused: boolean; upcoming: boolean };
+export type FamilyWork = WorkLike & { test: "quiz" | "test" | null; excused: boolean; upcoming: boolean; submitBy: SubmitBy; awaiting?: boolean };
 export type FamilyClassOverview = ClassOverview & { student: string; work: FamilyWork[] };
 
 /** The teacher's tab: a key date with its day in each period. */
@@ -118,7 +121,8 @@ const toPinned = (v: unknown): PinnedItem[] => list(v).map((r) => ({ id: text(r.
 const toOthers = (v: unknown): OtherTeacher[] =>
   list(v).map((t) => ({ ...toContact(t), helper: t.role === "helper", periods: Array.isArray(t.periods) ? t.periods.map(String) : null }));
 
-export function toOverview(raw: unknown): ClassOverview | null {
+/** `ways`: what isn't simply online (getSubmitWays). */
+export function toOverview(raw: unknown, ways: ReadonlyMap<string, SubmitBy> = new Map()): ClassOverview | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Raw;
   return {
@@ -140,6 +144,7 @@ export function toOverview(raw: unknown): ClassOverview | null {
       minutes: typeof d.minutes === "number" ? d.minutes : null,
       note: text(d.note),
       excused: d.excused === true,
+      submitBy: submitByOf(text(d.kind), ways.get(text(d.id))),
     })),
     objectives: list(r.objectives).map((o) => ({ id: text(o.id), title: text(o.title), status: (o.status ?? "not_started") as Objective["status"] })),
     study: toStudy(r.study),
@@ -147,8 +152,8 @@ export function toOverview(raw: unknown): ClassOverview | null {
 }
 
 /** family_class_overview's answer: the same, with the student's name and work. */
-export function toFamilyOverview(raw: unknown): FamilyClassOverview | null {
-  const base = toOverview(raw);
+export function toFamilyOverview(raw: unknown, ways: ReadonlyMap<string, SubmitBy> = new Map(), now = Date.now()): FamilyClassOverview | null {
+  const base = toOverview(raw, ways);
   if (!base) return null;
   const r = raw as Raw;
   return {
@@ -167,6 +172,9 @@ export function toFamilyOverview(raw: unknown): FamilyClassOverview | null {
       position: 0,
       excused: w.excused === true,
       upcoming: w.upcoming === true,
+      submitBy: submitByOf(text(w.kind), ways.get(text(w.id))) ?? "online",
+      // Past due on paper, and the teacher hasn't said whether it came in.
+      awaiting: w.state === "open" && takesPaper(ways.get(text(w.id))) && typeof w.due_at === "string" && Date.parse(w.due_at) < now,
     })),
   };
 }

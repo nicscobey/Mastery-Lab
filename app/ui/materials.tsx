@@ -15,6 +15,7 @@ import { AddPanel, LibraryButton, NewThingMenu, type Adding, type NewSetup } fro
 import { PopUp } from "@/app/ui/pop-up";
 import { ShowPanel } from "@/app/ui/show-panel";
 import { useToast } from "@/app/ui/toast";
+import { SubmitWord } from "@/app/ui/submit-by";
 import { MoveTo } from "@/app/ui/unit-choice";
 import { EditLinkItem } from "@/app/ui/unit-links";
 import { HeadingTitle, NoteText } from "@/app/ui/unit-notes";
@@ -25,6 +26,7 @@ import {
   KIND_NAMES,
   SHOWS,
   SORTS,
+  SUBMITS,
   filterMaterials,
   groupMaterials,
   readView,
@@ -35,8 +37,10 @@ import {
   type MaterialState,
   type MaterialView,
   type Sort,
+  type Submits,
 } from "@/lib/materials";
-import { archiveMaterials, markNotFinished } from "@/lib/materials-actions";
+import { archiveMaterials, markNotFinished, setSubmitBy } from "@/lib/materials-actions";
+import { SUBMIT_CHOICES, SUBMIT_LABELS, SUBMIT_WORDS, type SubmitChoice } from "@/lib/submit-by";
 import { removedNotes } from "@/lib/notes";
 import { removeUnitNote } from "@/lib/unit-note-actions";
 import { hideItems, showItems, type ShowInput } from "@/lib/visibility-actions";
@@ -186,6 +190,28 @@ export function Materials({ rows, setup, closed = false }: { rows: Material[]; s
       });
     });
   };
+  /** How hand-ins are submitted, for all of the ticked ones. */
+  const submitted = (value: SubmitChoice) => {
+    const list = chosen.filter((m) => m.kind === "handin" && m.state !== "archived");
+    if (list.length === 0) return setError("You choose this for hand-ins. Everything else in STEMwise is submitted online by itself.");
+    const before = Map.groupBy(list, (m) => m.submitBy as SubmitChoice);
+    startTransition(async () => {
+      const r = await setSubmitBy(courseId, list.map((m) => m.refId), value);
+      setError(r.error ?? null);
+      if (r.error) return;
+      done();
+      const others = chosen.length - list.length;
+      toast({
+        message: `${nameOf(list)}: ${SUBMIT_WORDS[value].toLowerCase()}.${others > 0 ? ` Only hand-ins changed.` : ""}`,
+        undo: async () => {
+          for (const [was, some] of before) {
+            const back = await setSubmitBy(courseId, some.map((m) => m.refId), was);
+            if (back.error) return { error: back.error };
+          }
+        },
+      });
+    });
+  };
   const mark = (m: Material, notFinished: boolean) =>
     startTransition(async () => {
       const r = await markNotFinished(courseId, m.id, notFinished);
@@ -270,6 +296,7 @@ export function Materials({ rows, setup, closed = false }: { rows: Material[]; s
             { id: "none", label: "Not in a unit" },
             ...units.map((u) => ({ id: u.id, label: u.title })),
           ])}
+          {select("Submitted", view.submit, (v) => change({ submit: v as Submits }), SUBMITS.map((x) => ({ id: x.id, label: x.label })))}
           {select("Kind", view.kind, (v) => change({ kind: v as MaterialView["kind"] }), [{ id: "all", label: "Every kind" }, ...kinds.map((k) => ({ id: k.id, label: k.label }))], "sm:hidden sideways:flex")}
           {!closed && <button
             type="button"
@@ -340,11 +367,14 @@ export function Materials({ rows, setup, closed = false }: { rows: Material[]; s
                 <Heading id="name" view={view} onSort={change} className="rounded-tl-[7px]">
                   Name
                 </Heading>
-                <Heading id="unit" view={view} onSort={change} className="w-[19%] max-sm:hidden">
+                <Heading id="unit" view={view} onSort={change} className="w-[17%] max-sm:hidden">
                   Unit
                 </Heading>
-                <Heading id="seen" view={view} onSort={change} className="w-[20%] max-sm:hidden">
+                <Heading id="seen" view={view} onSort={change} className="w-[17%] max-sm:hidden">
                   Students see it
+                </Heading>
+                <Heading id="submitted" view={view} onSort={change} className="w-[12%] max-sm:hidden">
+                  Submitted
                 </Heading>
                 <Heading id="due" view={view} onSort={change} className="w-[12%] max-sm:hidden">
                   Due
@@ -365,7 +395,7 @@ export function Materials({ rows, setup, closed = false }: { rows: Material[]; s
                 <tbody key={g.id}>
                   {g.title !== null && (
                     <tr className="row-more">
-                      <th scope="rowgroup" colSpan={6} className="border-t border-itemline bg-weekgray px-3 py-1.5 text-navy">
+                      <th scope="rowgroup" colSpan={7} className="border-t border-itemline bg-weekgray px-3 py-1.5 text-navy">
                         <span className="flex justify-between gap-3 font-bold">
                           <span className="min-w-0 [overflow-wrap:anywhere]">{g.title}</span>
                           <span>
@@ -410,6 +440,18 @@ export function Materials({ rows, setup, closed = false }: { rows: Material[]; s
       {selecting && (
         <div role="region" aria-label="Selected things" className="sticky bottom-3 z-20 overflow-hidden rounded-lg border border-navy bg-white text-sm shadow-lg">
           {showPanel}
+          {chosen.some((m) => m.kind === "handin") && (
+            <div role="group" aria-labelledby="submit-them" className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5" data-testid="submit-them">
+              <span id="submit-them" className="mr-auto font-semibold text-slate-900">
+                Students submit {chosen.filter((m) => m.kind === "handin").length === 1 ? "it" : "them"}
+              </span>
+              {SUBMIT_CHOICES.map((v) => (
+                <button key={v} type="button" disabled={pending} onClick={() => submitted(v)} className={smallSecondaryButtonClass}>
+                  {SUBMIT_LABELS[v]}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
             <span className="mr-auto font-semibold text-navy" aria-live="polite">
               {chosen.length === 0 ? "Tick rows to select them (Shift-click for a range)" : `${chosen.length} selected`}
@@ -609,6 +651,7 @@ function Row({
               )}
               <span className="mt-0.5 block sm:hidden">
                 <SeenWords m={m} full />
+                <SubmitWord by={m.submitBy} whole className="block text-slate-900" />
                 {m.due && (
                   <span className="block text-slate-600">
                     <DueWords due={m.due} full />
@@ -622,6 +665,9 @@ function Row({
         <td className="px-3 py-2 align-top max-sm:hidden">
           <SeenWords m={m} />
         </td>
+        <td className="px-3 py-2 align-top text-slate-900 max-sm:hidden">
+          <SubmitWord by={m.submitBy} heading="Submitted" />
+        </td>
         <td className="px-3 py-2 align-top max-sm:hidden">{m.due && <DueWords due={m.due} />}</td>
         <td className="px-3 py-2 align-top text-slate-700 max-sm:hidden">
           <Changed at={m.changedAt} />
@@ -632,7 +678,7 @@ function Row({
       </tr>
       {panel && (
         <tr className="row-more">
-          <td colSpan={6} className="!p-0">
+          <td colSpan={7} className="!p-0">
             {panel}
           </td>
         </tr>

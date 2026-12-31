@@ -13,6 +13,7 @@ import { filesFor } from "@/lib/content-files-data";
 import { PARTS, toVideos, type GoogleFile, type NotesVideo, type NoteVideoRow, type PartName } from "@/lib/notes";
 import { fileLinks, getMadePage, type NotesPageToRead } from "@/lib/notes-data";
 import type { FileMap } from "@/lib/rich-render";
+import { getSubmitWays } from "@/lib/submit-ways-data";
 import { createClient } from "@/lib/supabase/server";
 import { toSyllabus, type Syllabus } from "@/lib/syllabus";
 
@@ -31,7 +32,8 @@ async function ask(fn: string, args: Record<string, unknown>) {
 /** A student's own page. */
 export async function getMyOverview(courseId: string): Promise<ClassOverview | null> {
   if (!isUuid(courseId)) return null;
-  return toOverview((await ask("my_class_overview", { p_course_id: courseId })).data);
+  const [{ data }, ways] = await Promise.all([ask("my_class_overview", { p_course_id: courseId }), getSubmitWays()]);
+  return toOverview(data, ways);
 }
 
 /** The teacher's tab. */
@@ -42,7 +44,8 @@ export async function getOverviewSetup(courseId: string): Promise<OverviewSetup>
 /** A linked parent's page for one of their student's classes. Read once per request. */
 export const getFamilyOverview = cache(async (studentId: string, courseId: string): Promise<FamilyClassOverview | null> => {
   if (!isUuid(studentId) || !isUuid(courseId)) return null;
-  return toFamilyOverview((await ask("family_class_overview", { p_student_id: studentId, p_course_id: courseId })).data);
+  const [{ data }, ways] = await Promise.all([ask("family_class_overview", { p_student_id: studentId, p_course_id: courseId }), getSubmitWays()]);
+  return toFamilyOverview(data, ways);
 });
 
 /** That class's syllabus, once it's shown. */

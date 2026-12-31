@@ -1,3 +1,4 @@
+import { isSubmitChoice, SUBMIT_NOTE_MAX } from "@/lib/submit-by";
 import { isDays, isShare } from "@/lib/after-score";
 import { toPaperMinutes } from "@/lib/answer-files";
 import { isCalculator } from "@/lib/assessment-page";
@@ -143,6 +144,14 @@ export function cleanHandInSettings(settings: unknown): Cleaned {
       const types = cleanFileTypes(value);
       if (!types) return { error: "Keep at least one file type, so students can hand something in.", retry: false };
       clean.file_types = types;
+    } else if (key === "submit_by") {
+      if (!isSubmitChoice(value)) return invalid;
+      clean.submit_by = value;
+    } else if (key === "submit_note") {
+      if (typeof value !== "string") return invalid;
+      const note = value.trim().replace(/\s+/g, " ");
+      if (note.length > SUBMIT_NOTE_MAX) return { error: `Keep where to put it to ${SUBMIT_NOTE_MAX} characters or fewer.`, retry: false };
+      clean.submit_note = note;
     } else if (key === "group_set_id") {
       if (value !== null && (typeof value !== "string" || !UUID.test(value))) return invalid;
       clean.group_set_id = value;

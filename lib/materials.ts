@@ -2,6 +2,7 @@
 // What a row says, and the page's kinds, filters and orders. Pure: safe in
 // client components, and unit-tested in lib/test/materials.test.ts.
 
+import { SUBMIT_CHOICES, SUBMIT_WORDS, type SubmitBy, type SubmitChoice } from "@/lib/submit-by";
 import type { ItemVisibility, UnitVisibility } from "@/lib/visibility";
 
 export type MaterialKind =
@@ -75,6 +76,8 @@ export type Material = {
   /** A teacher marked it as not finished. */
   marked: boolean;
   due: { at: string; varies: boolean; past: boolean; closes: boolean } | null;
+  /** How students submit it; left out for what nobody submits. */
+  submitBy?: SubmitBy | null;
   changedAt: string;
   /** Words inside it that are already here (a link's address, a text's words). */
   inside: string | null;
@@ -146,6 +149,7 @@ export const SORTS = [
   { id: "unit", label: "Unit" },
   { id: "due", label: "Due date" },
   { id: "seen", label: "Students see it" },
+  { id: "submitted", label: "Submitted" },
 ] as const;
 export type Sort = (typeof SORTS)[number]["id"];
 
@@ -160,8 +164,13 @@ export const SHOWS = [
 export type Show = (typeof SHOWS)[number]["id"];
 
 /** `unit`: "any", "in" (some unit), "none", or a unit's id. */
-export type MaterialView = { sort: Sort; down: boolean; show: Show; unit: string; kind: "all" | KindGroup; q: string };
-export const FIRST_VIEW: MaterialView = { sort: "changed", down: true, show: "all", unit: "any", kind: "all", q: "" };
+/** The "Submitted" filter: a quiz that's both counts as each. */
+export const SUBMITS = [{ id: "any", label: "Any way" }, ...SUBMIT_CHOICES.map((id) => ({ id, label: SUBMIT_WORDS[id] }))] as const;
+export type Submits = "any" | SubmitChoice;
+const isSubmitted = (m: Material, how: Submits) => how === "any" || m.submitBy === how || (m.submitBy === "both" && (how === "online" || how === "paper"));
+
+export type MaterialView = { submit: Submits; sort: Sort; down: boolean; show: Show; unit: string; kind: "all" | KindGroup; q: string };
+export const FIRST_VIEW: MaterialView = { sort: "changed", down: true, show: "all", unit: "any", submit: "any", kind: "all", q: "" };
 
 /** Newest first for "Last changed"; A to Z, soonest and so on for the rest. */
 export const startsDown = (sort: Sort) => sort === "changed";
@@ -177,6 +186,7 @@ export function readView(get: (name: string) => string | null, unitIds: string[]
     down: get("order") === "down" ? true : get("order") === "up" ? false : startsDown(sort),
     show: pick(get("show"), SHOWS, "all"),
     unit: unit === "in" || unit === "none" || (unit !== null && unitIds.includes(unit)) ? unit : "any",
+    submit: pick<Submits>(get("submitted"), SUBMITS, "any"),
     kind: get("kind") === null ? "all" : pick<"all" | KindGroup>(get("kind"), KIND_GROUPS, "all"),
     q: (get("q") ?? "").trim().slice(0, 100),
   };
@@ -189,6 +199,7 @@ export function writeView(v: MaterialView): string {
   if (v.kind !== "all") p.set("kind", v.kind);
   if (v.show !== "all") p.set("show", v.show);
   if (v.unit !== "any") p.set("unit", v.unit);
+  if (v.submit !== "any") p.set("submitted", v.submit);
   if (v.sort !== "changed") p.set("sort", v.sort);
   if (v.down !== startsDown(v.sort)) p.set("order", v.down ? "down" : "up");
   return p.toString();
@@ -201,11 +212,12 @@ const inUnit = (m: Material, unit: string) =>
 export function filterMaterials(rows: Material[], v: MaterialView, found: (m: Material) => boolean): Material[] {
   const kinds: readonly MaterialKind[] | null = v.kind === "all" ? null : KIND_GROUPS.find((g) => g.id === v.kind)!.kinds;
   return rows.filter(
-    (m) => (v.show === "all" ? m.state !== "archived" || v.q !== "" : m.state === v.show) && inUnit(m, v.unit) && (!kinds || kinds.includes(m.kind)) && (v.q === "" || found(m)),
+    (m) => (v.show === "all" ? m.state !== "archived" || v.q !== "" : m.state === v.show) && inUnit(m, v.unit) && isSubmitted(m, v.submit) && (!kinds || kinds.includes(m.kind)) && (v.q === "" || found(m)),
   );
 }
 
 const STATE_ORDER: Record<MaterialState, number> = { unfinished: 0, hidden: 1, scheduled: 2, shown: 3, used: 4, archived: 5 };
+const SUBMIT_ORDER: Record<SubmitBy, number> = { online: 0, both: 1, either: 2, paper: 3, class: 4 };
 const byTitle = (a: Material, b: Material) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
 
 export type MaterialGroup = { id: string; title: string | null; rows: Material[] };
@@ -222,6 +234,8 @@ export function groupMaterials(rows: Material[], v: Pick<MaterialView, "sort" | 
     // What has no date is last, both ways.
     due: (a, b) => Number(!a.due) - Number(!b.due) || (a.due && b.due ? way * (Date.parse(a.due.at) - Date.parse(b.due.at)) : 0) || newest(a, b),
     seen: (a, b) => way * (STATE_ORDER[a.state] - STATE_ORDER[b.state]) || newest(a, b),
+    // What nobody submits is last, both ways.
+    submitted: (a, b) => Number(!a.submitBy) - Number(!b.submitBy) || (a.submitBy && b.submitBy ? way * (SUBMIT_ORDER[a.submitBy] - SUBMIT_ORDER[b.submitBy]) : 0) || newest(a, b),
   };
   const sorted = [...rows].sort(order[v.sort]);
   const groups: MaterialGroup[] =
@@ -241,7 +255,8 @@ export function groupMaterials(rows: Material[], v: Pick<MaterialView, "sort" | 
 export function viewWords(count: number, v: MaterialView, units: { id: string; title: string }[]): string {
   const state = { all: "", unfinished: " not finished", hidden: " hidden from students", scheduled: " scheduled", shown: " showing to students", archived: " archived" }[v.show];
   const unit = v.unit === "any" ? "" : v.unit === "in" ? " in a unit" : v.unit === "none" ? " not in a unit" : ` in ${units.find((u) => u.id === v.unit)?.title ?? "that unit"}`;
+  const how = v.submit === "any" ? "" : v.submit === "class" ? " done in class" : ` submitted ${SUBMIT_WORDS[v.submit].toLowerCase()}`;
   const things = plural(count, "thing");
-  if (!state && !unit && !v.q) return v.kind === "all" ? `${things} in this class. Questions show when you search or choose “Questions”.` : things;
-  return `${things}${state}${unit}${v.q ? ` with “${v.q}”` : ""}`;
+  if (!state && !unit && !how && !v.q) return v.kind === "all" ? `${things} in this class. Questions show when you search or choose “Questions”.` : things;
+  return `${things}${state}${unit}${how}${v.q ? ` with “${v.q}”` : ""}`;
 }

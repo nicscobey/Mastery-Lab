@@ -1,3 +1,5 @@
+import { SubmitWord } from "@/app/ui/submit-by";
+import type { SubmitBy } from "@/lib/submit-by";
 import { periodsPhrase } from "@/lib/class-staff";
 import Link from "next/link";
 import { Card } from "@/app/ui/card";
@@ -303,7 +305,7 @@ function KeyDates({ dates, inUnit, hrefOf, children }: { dates: KeyDate[]; inUni
       ) : (
         <ul className="divide-y divide-slate-200" data-testid="key-dates">
           {dates.map((d) => (
-            <DateRow key={`${d.kind}:${d.id}`} tile={<DateTile at={d.at} on={d.on} strong={d.kind === "quiz" || d.kind === "test"} />} title={d.title} href={hrefOf?.(d)} kind={shownKind(d)} word={DATE_WORD[shownKind(d)]}>
+            <DateRow key={`${d.kind}:${d.id}`} tile={<DateTile at={d.at} on={d.on} strong={d.kind === "quiz" || d.kind === "test"} />} title={d.title} href={hrefOf?.(d)} kind={shownKind(d)} word={DATE_WORD[shownKind(d)]} submitBy={d.submitBy}>
               {d.excused ? "Excused" : d.kind === "added" ? d.note : <DateDetail d={d} />}
             </DateRow>
           ))}
@@ -339,6 +341,7 @@ export function DateRow({
   word,
   state,
   behind = false,
+  submitBy,
   action,
   children,
 }: {
@@ -349,6 +352,7 @@ export function DateRow({
   word: string;
   state?: React.ReactNode;
   behind?: boolean;
+  submitBy?: SubmitBy | null;
   action?: React.ReactNode;
   children?: React.ReactNode;
 }) {
@@ -381,7 +385,8 @@ export function DateRow({
           </p>
         )}
       </div>
-      {action}
+      {submitBy && <SubmitWord by={submitBy} whole className="w-44 shrink-0 text-sm text-slate-900 max-sm:ml-[4.375rem] max-sm:w-full" />}
+      {action && <span className="contents sm:flex sm:min-w-28 sm:justify-end">{action}</span>}
     </li>
   );
 }
@@ -399,7 +404,7 @@ const DueText = ({ dueAt, past }: { dueAt: string | null; past: boolean }) =>
 
 function NextRow({ a }: { a: StudentAssignment }) {
   const action = assignmentAction(a);
-  const behind = a.state === "past_due";
+  const behind = a.state === "past_due" && !a.awaiting;
   return (
     <DateRow
       tile={a.dueAt ? <DateTile at={a.dueAt} on={null} /> : <NoDateTile />}
@@ -414,6 +419,7 @@ function NextRow({ a }: { a: StudentAssignment }) {
         </>
       }
       behind={behind}
+      submitBy={a.submitBy}
       action={
         <StartIfAble required={a.fullScreen}>
           <Link href={action.href} className={`btn shrink-0 max-sm:ml-[4.375rem] ${behind ? "btn-main" : "btn-plain"}`} aria-label={`${action.label}: ${a.title}`}>
@@ -422,7 +428,7 @@ function NextRow({ a }: { a: StudentAssignment }) {
         </StartIfAble>
       }
     >
-      <DueText dueAt={a.dueAt} past={behind} />
+      <DueText dueAt={a.dueAt} past={behind || a.awaiting === true} />
     </DateRow>
   );
 }
@@ -438,8 +444,9 @@ function WorkRow({ w }: { w: FamilyWork }) {
       word={w.test === "quiz" ? "Quiz" : WORK_WORD[shownKind(w)]}
       state={statusWord(w) ?? "Started"}
       behind={behind}
+      submitBy={w.submitBy}
     >
-      <DueText dueAt={w.dueAt} past={behind} />
+      <DueText dueAt={w.dueAt} past={behind || w.awaiting === true} />
     </DateRow>
   );
 }
