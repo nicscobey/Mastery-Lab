@@ -41,7 +41,10 @@ that can't be read the page says so; it never guesses "Online".
 - **Check in papers** (`/classes/…/hand-ins/…/check-in`): a tick for each paper,
   "Everyone", and "Mark the others missing" once it's past due. Every tick saves
   by itself. Units shows "3 to check in" from the day before it's due.
-- A score above 0 typed in Grades counts as checked in. A typed score shows on
+- A score above 0 typed in Grades counts as checked in, whether it's stored as
+  "set" (over a real score) or as a "fill" typed by hand (`score_changes.by_hand`,
+  where there was none). One from Fill in empty scores doesn't: it says nothing
+  about the paper. If a file is handed in and graded later, that score takes over. A typed score shows on
   the hand-in's Results and in Check in papers too, where files have no score.
 - A paper that's checked in with no score is in Needs grading on Home and the
   class's page, with "Type scores", which opens Grades on that work. It waits

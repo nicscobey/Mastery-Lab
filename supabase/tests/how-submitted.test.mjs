@@ -28,6 +28,9 @@ const hour = 3600_000;
 const at = (ms) => new Date(Date.now() + ms).toISOString();
 const save = (x, settings, item = x.item, uid = x.t) => one(uid, 'select public.save_hand_in($1, $2::jsonb) as r', [item, JSON.stringify(settings)]);
 const check = (uid, aid, rows) => one(uid, 'select public.check_in_papers($1, $2::jsonb)', [aid, JSON.stringify(Object.entries(rows).map(([student_id, got]) => ({ student_id, got })))]);
+// As Grades saves it where there's no score yet (entryFor in lib/grade-entry.ts).
+const typeScore = (x, who, fill, more = {}) => one(x.t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: x.act, student_id: who, fill, ...more }])]);
+const fillIn = (x, who, percent) => one(x.t, "select public.set_score_changes($1, 'fill', $2::jsonb) as r", [x.act, JSON.stringify([{ student_id: who, percent }])]);
 const cell = (x, who) => one(x.t, 'select status, submit_by, paper from public.hand_in_cells where hand_in_assignment_id = $1 and student_id = $2', [x.aid, who]);
 const grade = (x, who) => one(x.t, 'select status, grade_pct, late_policy_status, to_grade, past_due from public.hand_in_gradebook_cells where hand_in_assignment_id = $1 and student_id = $2', [x.aid, who]);
 const mine = (x, who) => one(who, 'select status, submit_by, submit_note, paper from public.my_hand_ins where hand_in_assignment_id = $1', [x.aid]);
@@ -121,7 +124,7 @@ test('nobody is marked missing before it is due, their own later time included',
 
 test('a score typed in Grades says the paper came in; a zero does not', async () => {
   const x = await setup({ by: 'paper' });
-  const type = (who, set) => one(x.t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: x.act, student_id: who, set }])]);
+  const type = (who, score) => typeScore(x, who, score);
   await type(x.a, 90);
   await type(x.b, 0);
   assert.equal((await cell(x, x.a)).status, 'handed_in');
@@ -130,6 +133,28 @@ test('a score typed in Grades says the paper came in; a zero does not', async ()
   assert.equal(await waiting(x), 1);
   await type(x.a, null);
   assert.equal((await cell(x, x.a)).status, 'not_yet');
+});
+
+test('a score from Fill in empty scores says nothing about a paper; one typed over it does, and Undo goes back', async () => {
+  const x = await setup({ by: 'paper' });
+  await check(x.t, x.aid, { [x.a]: false });
+  await fillIn(x, x.a, 50);
+  await fillIn(x, x.b, 50);
+  assert.deepEqual([(await cell(x, x.a)).status, (await cell(x, x.b)).status, await waiting(x)], ['missing', 'not_yet', 1]);
+  await typeScore(x, x.b, 50);
+  assert.deepEqual([(await cell(x, x.b)).status, await waiting(x)], ['handed_in', 0], 'the same number, typed');
+  await typeScore(x, x.a, 80);
+  assert.deepEqual([(await cell(x, x.a)).status, (await mine(x, x.a)).paper, await missing(x, x.a)], ['handed_in', 'in', 0], 'typed over a missing mark');
+  await typeScore(x, x.a, 50, { fill_by_hand: false });
+  assert.equal((await cell(x, x.a)).status, 'missing');
+  // Checked in, a filled-in score isn't the paper's: it still waits for one.
+  await fillIn(x, x.b, 50);
+  await check(x.t, x.aid, { [x.b]: true });
+  assert.equal((await s.as(x.t, 'select waiting from public.work_to_grade() where papers')).length, 1);
+  // Typed over a real score, it says so too.
+  await one(x.t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: x.act, student_id: x.a, fill: null, set: 70 }])]);
+  assert.equal((await cell(x, x.a)).status, 'handed_in');
+  await refused(typeScore(x, x.a, 50, { fill_by_hand: 'no' }), '22023');
 });
 
 test('marked missing holds for the due time it was marked after: more time, and it is not checked yet', async () => {
@@ -191,7 +216,7 @@ test('papers to check in: the same count as asking about each student one by one
        and not exists (select 1 from public.hand_in_versions v where v.assignment_id = ha.id and v.student_id = e.student_id)
        and private.paper_state(ha.id, e.student_id) is null`, [x.aid, x.act]))[0].n;
   const same = async (n, what) => assert.deepEqual([await waiting(x), await slow()], [n, n], what);
-  const type = (who, set) => one(x.t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: x.act, student_id: who, set }])]);
+  const type = (who, score) => typeScore(x, who, score);
   await same(11, 'nothing said yet');
   await check(x.t, x.aid, { [kids[0]]: true, [kids[1]]: false, [kids[2]]: false });
   await same(8, 'in, and marked missing');
@@ -221,7 +246,7 @@ test('needs grading: papers that are in wait for a typed score, in rows of their
   const x = await setup({ by: 'either' });
   const rows = async () => (await s.as(x.t, 'select papers, waiting, late, again, oldest_at, cardinality(handed_in_at) as n from public.work_to_grade()')).map((r) => [r.papers, r.waiting]).sort();
   const left = async () => (await s.owner(`select private.paper_to_grade($1, e.student_id, $2) as w from public.class_enrollments e where e.class_id = $3`, [x.aid, x.act, x.c.periods[0].id])).filter((r) => r.w).length;
-  const type = (who, set) => one(x.t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: x.act, student_id: who, set }])]);
+  const type = (who, score) => typeScore(x, who, score);
   assert.deepEqual(await rows(), []);
   await check(x.t, x.aid, { [x.a]: true, [x.b]: true });
   assert.deepEqual([await rows(), await left()], [[[true, 2]], 2]);

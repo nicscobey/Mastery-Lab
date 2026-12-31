@@ -163,6 +163,7 @@ test("Undo puts back exactly what was there", () => {
   const cells = [
     graded(70), missing(), late(), graded(70, { change: change({ curve: { add: 5, over: true } }) }),
     graded(70, { change: change({ set: 90, mark: mark("late", 10) }) }), cell({ status: "excused", keptPct: 80, change: change({ set: 40 }) }),
+    missing({ change: change({ filled: 50 }) }), missing({ change: change({ filled: 50, byHand: true }) }),
   ];
   const picks: Pick[] = [score(33), status("late"), status("missing"), status("excused"), status("none"), { is: "own" }];
   for (const c of cells) {
@@ -174,6 +175,9 @@ test("Undo puts back exactly what was there", () => {
       assert.equal(back.status === "excused", c.status === "excused");
     }
   }
+  // Typed over a filled-in score: Undo says it was filled in, not typed.
+  assert.deepEqual(undoOf(missing({ change: change({ filled: 50 }) }), { fill: 80 }), { fill: 50, fill_by_hand: false });
+  assert.equal(withEntry(missing(), { fill: 80 }).change?.byHand, true);
   assert.deepEqual(undoOf(graded(1), { note: "<p>B</p>" } as Entry, "<p>A</p>"), { note: "<p>A</p>" });
 });
 

@@ -164,6 +164,8 @@ export function percentHint(text: string, worth: number): string {
 /** Only what changes, as set_grade_entries takes it. */
 export type Entry = {
   fill?: number | null;
+  /** False only when Undo puts back a score that Fill in empty scores gave. */
+  fill_by_hand?: boolean;
   set?: number | null;
   curve?: number | null;
   curve_over?: boolean;
@@ -248,7 +250,10 @@ export function entryFor(cell: GradeCell, pick: Pick, policy: LatePolicy | null)
 export function undoOf(cell: GradeCell, e: Entry, note: string | null = null): Entry {
   const { change } = cell;
   const back: Entry = {};
-  if ("fill" in e) back.fill = change?.filled ?? null;
+  if ("fill" in e) {
+    back.fill = change?.filled ?? null;
+    if (back.fill !== null && !change?.byHand) back.fill_by_hand = false;
+  }
   if ("set" in e) back.set = change?.set ?? null;
   if ("curve" in e) Object.assign(back, { curve: change?.curve?.add ?? null, curve_over: change?.curve?.over ?? false });
   if ("mark" in e) Object.assign(back, { mark: change?.mark?.is ?? null, mark_percent: change?.mark?.percent ?? 0, over_score: change?.mark?.over ?? false });
@@ -262,6 +267,7 @@ export function withEntry(cell: GradeCell, e: Entry): GradeCell {
   const was: ScoreChange = cell.change ?? { filled: null, curve: null };
   const change: ScoreChange = {
     filled: e.fill !== undefined ? e.fill : was.filled,
+    ...((e.fill !== undefined ? e.fill !== null && e.fill_by_hand !== false : was.byHand) ? { byHand: true } : {}),
     set: e.set !== undefined ? e.set : (was.set ?? null),
     curve: e.curve !== undefined ? (e.curve === null ? null : { add: e.curve, over: e.curve_over === true }) : was.curve,
     mark: e.mark !== undefined ? (e.mark === null ? null : { is: e.mark, percent: e.mark_percent ?? 0, over: e.over_score === true }) : (was.mark ?? null),

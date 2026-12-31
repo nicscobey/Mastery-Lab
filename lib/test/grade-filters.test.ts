@@ -100,6 +100,8 @@ test("statuses: a cell can be in more than one", () => {
   const paper = { kind: "handin", status: "score_pending", toGrade: false } as const;
   const typed = { filled: null, curve: null, set: 0 };
   assert.deepEqual([hasStatus(cell(paper), "to_grade"), hasStatus(cell({ ...paper, change: typed }), "to_grade"), hasStatus(cell({ ...paper, toGrade: true, change: typed }), "to_grade")], [true, false, true]);
+  const filled = { filled: 80, curve: null };
+  assert.deepEqual([hasStatus(cell({ ...paper, change: filled }), "to_grade"), hasStatus(cell({ ...paper, change: { ...filled, byHand: true } }), "to_grade")], [true, false], "typed, not filled in");
   assert.equal(hasStatus(cell({ status: "submitted", unshared: true }), "not_shared"), true);
   assert.equal(hasStatus(cell({ status: "submitted", lateDeduction: 5 }), "late"), true);
 });

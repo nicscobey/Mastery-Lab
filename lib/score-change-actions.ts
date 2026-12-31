@@ -84,7 +84,7 @@ export async function removeChanges(place: ScorePlace, kind: "fill" | "curve"): 
   const now = await scoreRows(place);
   if ("error" in now) return now;
   if (kind !== "fill" && kind !== "curve") return { error: RELOAD };
-  const rows = now.rows.filter((r) => (kind === "fill" ? r.change?.filled != null : r.change?.curve != null));
+  const rows = now.rows.filter((r) => (kind === "fill" ? r.change?.filled != null && !r.change.byHand : r.change?.curve != null));
   if (rows.length === 0) return { error: "There's nothing to undo here anymore." };
   return save(place, kind, rows.map((r) => ({ student_id: r.id, percent: null, allow_over: false })));
 }

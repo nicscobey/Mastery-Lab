@@ -82,7 +82,7 @@ export function GradeRows({ items, inClass = false }: { items: (ToGradeItem | Gr
               </p>
             </div>
           </div>
-          <div className="flex gap-2 max-sm:ml-8">
+          <div className="flex flex-wrap gap-2 max-sm:ml-8">
             {i.waiting > i.papers && (
               <Link href={gradeItemPath(i)} className="btn btn-plain btn-small" aria-label={`${i.labId ? "Read the proofs from" : "Grade"} ${i.title}, ${i.waiting - i.papers} waiting`}>
                 {i.labId ? "Read" : "Grade"}

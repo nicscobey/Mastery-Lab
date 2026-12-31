@@ -159,7 +159,7 @@ test('counts of what is left, for the teacher and the admin; the admin gets no s
   await s.as(x.t, 'select public.check_in_papers($1, $2::jsonb)', [paper, JSON.stringify([{ student_id: x.a, got: true }])]);
   assert.deepEqual(await left(), [1, 0]);
   const [{ id: act }] = await s.owner('select id from public.activities where hand_in_id = $1', [notes]);
-  await s.owner("insert into public.score_changes (activity_id, student_id, teacher_id, kind, percent) values ($1, $2, $3, 'set', 70)", [act, x.a, x.t]);
+  await s.as(x.t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: act, student_id: x.a, fill: 70 }])]);
   assert.equal((await left())[0], 0);
   const p = await page();
   assert.ok(!JSON.stringify(p).includes(x.a));

@@ -210,18 +210,25 @@ test("6. Materials: the column, the filter, and several at once with Undo", asyn
 });
 
 test("6b. a score typed in Grades shows on the hand-in's own page; in class, nobody is told about a paper", async ({ page }) => {
-  const { Session } = await import("../supabase/tests/lib/db.mjs");
-  const s = (await Session.open("e2e-submit-score")) as unknown as Db & { close: () => Promise<void> };
-  try {
-    const [{ id: t }] = await s.owner("select id from auth.users where email = $1", [w.teacherEmail]);
-    for (const [made, set] of [[w.past, 80], [w.inClass, 90]] as const) {
-      const [{ a, u }] = await s.owner("select a.id as a, u.id as u from public.activities a, auth.users u where a.hand_in_id = $1 and u.email = $2", [made.item, w.student.email]);
-      await s.as(t as string, "select public.set_grade_entries($1::jsonb)", [JSON.stringify([{ activity_id: a, student_id: u, set }])]);
-    }
-  } finally {
-    await s.close();
-  }
-  await signIn(page, w.teacherEmail, `/classes/${w.courseId}/hand-ins/${w.past.item}?tab=results`);
+  // As a teacher does: from Needs grading to the cell in Grades, then a number and Enter.
+  const type = async (title: string, points: string) => {
+    const cell = page.getByTestId("grades-row").filter({ hasText: w.student.name }).getByRole("gridcell", { name: new RegExp(`, ${title}:`) });
+    await cell.click();
+    await page.keyboard.type(points);
+    await page.keyboard.press("Enter");
+    await expect(cell).toHaveAccessibleName(/entered by you/);
+    await expect(page.getByTestId("grades-saved")).toHaveText("✓ Saved");
+  };
+  // Grades reads itself again a moment after a save. In Safari, leaving by the address right then can come back once.
+  const leaveFor = (url: string) => expect(async () => void (await page.goto(url))).toPass({ timeout: 20_000 });
+  await signIn(page, w.teacherEmail);
+  await page.getByRole("link", { name: /^Type scores for Reading notes/ }).click();
+  await settled(page);
+  await type("Reading notes", "8/10");
+  await leaveFor(`/classes/${w.courseId}/grades`);
+  await settled(page);
+  await type("Element presentation", "9/10");
+  await leaveFor(`/classes/${w.courseId}/hand-ins/${w.past.item}?tab=results`);
   await expect(page.getByTestId("hand-in-score").first()).toHaveText(/^8 \/ 10|^80 \/ 100/);
   await expect(page.getByTestId("hand-in-results-count")).toContainText("all graded");
   await page.goto("/");

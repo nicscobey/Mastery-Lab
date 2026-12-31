@@ -1,13 +1,64 @@
--- Two follow-ups to how each assignment is submitted (docs/how-submitted-design.md).
+-- Three follow-ups to how each assignment is submitted (docs/how-submitted-design.md).
 --
 --   1. papers_to_check_in answers the same, much faster: students whose work is
 --      in are ruled out by plain joins, before anything is asked one by one.
 --      It runs each time Units opens.
 --   2. work_to_grade lists papers that are checked in and have no score, in rows
 --      of their own (papers = true), and a semester's "left to grade" counts them.
+--   3. A score typed in Grades where there's none yet is stored as a "fill", as
+--      "Fill in empty scores" is, and gives way to a real score. score_changes.by_hand
+--      tells the two apart: only a score the teacher typed says a paper came in.
 --
--- Nothing stored changes. Database first: the old app keeps working. Undo: put
--- the three functions back (their text before this is in the migrations up to here).
+-- Scores typed before this are by_hand = false: which they were isn't known, and
+-- no work was on paper yet. Database first: the old app keeps working. Undo: put
+-- the functions back (their text before this is in the migrations up to here) and
+-- drop the column.
+
+alter table public.score_changes add column by_hand boolean not null default false,
+  add constraint score_changes_by_hand_fill check (not by_hand or kind = 'fill');
+comment on column public.score_changes.by_hand is
+  'A fill the teacher typed for this student in Grades, not one from Fill in empty scores.';
+
+-- For this block only.
+create function private.change_text(p_text text, p_old text, p_new text)
+returns text
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if position(p_old in p_text) = 0 then
+    raise exception 'mastery_lab: text to change not found: %', p_old;
+  end if;
+  return replace(p_text, p_old, p_new);
+end;
+$$;
+
+do $do$
+declare
+  v text;
+begin
+  v := pg_get_functiondef('public.set_grade_entries(jsonb)'::regprocedure);
+  v := private.change_text(v, 'or coalesce(jsonb_typeof(r -> ''set''), ''null'') not in (''number'', ''null'')',
+    'or coalesce(jsonb_typeof(r -> ''set''), ''null'') not in (''number'', ''null'')
+                 -- False only for Undo, which puts back a filled-in score.
+                 or coalesce(jsonb_typeof(r -> ''fill_by_hand''), ''null'') not in (''boolean'', ''null'')');
+  v := private.change_text(v, 'insert into public.score_changes as s (activity_id, student_id, kind, percent, allow_over, teacher_id)',
+    'insert into public.score_changes as s (activity_id, student_id, kind, percent, allow_over, by_hand, teacher_id)');
+  v := private.change_text(v, 'v_kind = ''curve'' and coalesce((v_row ->> ''curve_over'')::boolean, false), v_uid)',
+    'v_kind = ''curve'' and coalesce((v_row ->> ''curve_over'')::boolean, false),
+                v_kind = ''fill'' and coalesce((v_row ->> ''fill_by_hand'')::boolean, true), v_uid)');
+  v := private.change_text(v, 'set percent = excluded.percent, allow_over = excluded.allow_over, teacher_id',
+    'set percent = excluded.percent, allow_over = excluded.allow_over, by_hand = excluded.by_hand, teacher_id');
+  v := private.change_text(v, 'where (s.percent, s.allow_over) is distinct from (excluded.percent, excluded.allow_over)',
+    'where (s.percent, s.allow_over, s.by_hand) is distinct from (excluded.percent, excluded.allow_over, excluded.by_hand)');
+  execute v;
+
+  v := pg_get_functiondef('private.paper_state(uuid, uuid)'::regprocedure);
+  v := private.change_text(v, 'and c.kind = ''set'' and c.percent > 0', 'and (c.kind = ''set'' or c.by_hand) and c.percent > 0');
+  execute v;
+end;
+$do$;
+drop function private.change_text(text, text, text);
 
 create or replace function public.papers_to_check_in(p_course_id uuid)
 returns table (hand_in_id uuid, activity_id uuid, waiting integer)
@@ -41,7 +92,7 @@ begin
        -- As private.paper_state: not in, and not marked missing for this due time.
        and p.got is not true
        and (p.checked_at is null or p.checked_at < t.due_at)
-       and not exists (select 1 from public.score_changes s where s.activity_id = act.id and s.student_id = e.student_id and s.kind = 'set' and s.percent > 0)
+       and not exists (select 1 from public.score_changes s where s.activity_id = act.id and s.student_id = e.student_id and (s.kind = 'set' or s.by_hand) and s.percent > 0)
        and not exists (select 1 from public.hand_in_versions v where v.assignment_id = ha.id and v.student_id = e.student_id)
        and not exists (select 1 from public.excused_work w where w.activity_id = act.id and w.student_id = e.student_id)
        and not exists (select 1 from public.work_not_given n where n.assignment_id = ha.id and n.student_id = e.student_id)
@@ -59,7 +110,7 @@ set search_path = ''
 as $$
   select exists (select 1 from public.hand_in_papers p where p.assignment_id = p_assignment_id and p.student_id = p_student_id and p.got)
      and not exists (select 1 from public.hand_in_versions v where v.assignment_id = p_assignment_id and v.student_id = p_student_id)
-     and not exists (select 1 from public.score_changes s where s.activity_id = p_activity_id and s.student_id = p_student_id and s.kind = 'set');
+     and not exists (select 1 from public.score_changes s where s.activity_id = p_activity_id and s.student_id = p_student_id and (s.kind = 'set' or s.by_hand));
 $$;
 revoke all on function private.paper_to_grade(uuid, uuid, uuid) from public, anon, authenticated;
 
@@ -104,7 +155,7 @@ begin
          where p.got
            and p.class_id = any (v_classes)
            -- As private.paper_to_grade.
-           and not exists (select 1 from public.score_changes s where s.activity_id = act.id and s.student_id = p.student_id and s.kind = ''set'')
+           and not exists (select 1 from public.score_changes s where s.activity_id = act.id and s.student_id = p.student_id and (s.kind = ''set'' or s.by_hand))
            and not exists (select 1 from public.hand_in_versions v where v.assignment_id = ha.id and v.student_id = p.student_id)
            and not exists (select 1 from public.work_not_given n where n.assignment_id = ha.id and n.student_id = p.student_id)
            and not exists (select 1 from public.excused_work ew where ew.activity_id = act.id and ew.student_id = p.student_id)

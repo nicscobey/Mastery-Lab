@@ -16,6 +16,8 @@ export type GradeMark = { is: "none" | "late" | "missing"; percent: number; over
  */
 export type ScoreChange = {
   filled: number | null;
+  /** `filled` was typed for this student in Grades, not given by Fill in empty scores. */
+  byHand?: boolean;
   curve: { add: number; over: boolean } | null;
   set?: number | null;
   mark?: GradeMark | null;
@@ -37,6 +39,10 @@ export const markOf = (status: string, change: ScoreChange | null | undefined): 
 /** The score the teacher typed or filled in, while it applies. */
 export const typedScore = (status: string, change: ScoreChange | null | undefined): number | null =>
   status === "excused" ? null : (change?.set ?? (noScore(status) ? (change?.filled ?? null) : null));
+
+/** The teacher typed a score for this student, a zero too: a paper has its score. */
+export const scoredByHand = (change: ScoreChange | null | undefined): boolean =>
+  change?.set != null || (change?.byHand === true && change.filled !== null);
 
 /**
  * What a score counts as with its change. A real score always takes over from

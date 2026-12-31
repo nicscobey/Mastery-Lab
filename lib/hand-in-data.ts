@@ -151,7 +151,7 @@ export async function getHandInPage(content: ClassWork, handInId: string): Promi
     getTogether(content.course.id),
     supabase.from("student_group_sets").select("id, name").eq("course_id", content.course.id).neq("kind", "list").order("created_at").order("id"),
     // Typed in Grades: the only score a paper has.
-    supabase.from("score_changes").select("student_id, percent").eq("activity_id", placed.activityId).eq("kind", "set").limit(20000),
+    supabase.from("score_changes").select("student_id, percent").eq("activity_id", placed.activityId).or("kind.eq.set,by_hand.is.true").order("kind").limit(20000),
   ]);
   if (item.error || course.error || cells.error || own.error || anyPage.error || scores.error || released.error || defaults.error || use.error || sets.error || typed.error || !item.data) {
     throw new Error("Could not load this hand-in.");

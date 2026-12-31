@@ -508,7 +508,7 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
     allRows(() =>
       supabase
         .from("score_changes")
-        .select("activity_id, student_id, kind, percent, allow_over, activities!inner(course_id)")
+        .select("activity_id, student_id, kind, percent, allow_over, by_hand, activities!inner(course_id)")
         .eq("activities.course_id", courseId)
         .order("activity_id")
         .order("student_id")
@@ -726,8 +726,8 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
     changeOf.set(key, change);
     return change;
   };
-  for (const r of (changesRes.data ?? []) as unknown as { activity_id: string; student_id: string; kind: "fill" | "curve" | "set"; percent: number; allow_over: boolean }[]) {
-    if (r.kind === "fill") changeAt(r).filled = Number(r.percent);
+  for (const r of (changesRes.data ?? []) as unknown as { activity_id: string; student_id: string; kind: "fill" | "curve" | "set"; percent: number; allow_over: boolean; by_hand: boolean }[]) {
+    if (r.kind === "fill") Object.assign(changeAt(r), { filled: Number(r.percent), byHand: r.by_hand });
     else if (r.kind === "set") changeAt(r).set = Number(r.percent);
     else changeAt(r).curve = { add: Number(r.percent), over: r.allow_over };
   }
@@ -871,7 +871,7 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
         .map((p) => ({ id: p.id, label: p.label, count: cells.filter((x) => x.periodId === p.id && x.status !== "excused" && !x.unshared && realScore(x) !== null).length }))
         .filter((p) => p.count > 0);
     }
-    c.filled = cells.filter((x) => x.changed?.word === "Filled in").length;
+    c.filled = cells.filter((x) => x.changed?.word === "Filled in" && !x.change?.byHand).length;
     c.curved = cells.filter((x) => x.changed?.word === "Curved").length;
     c.notCurved = c.curved > 0 ? cells.filter((x) => realScore(x) !== null && !x.change?.curve).length : 0;
     if (groups.some((g) => real(g.rows).some((r) => r.notGiven[i]))) {
