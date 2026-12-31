@@ -3,7 +3,8 @@
 --
 --   1. They follow "When students see scores", and Hide scores, as graded files
 --      do. Before, the student saw them at once whatever the setting said.
---      private.paper_score_hidden answers for one student. A graded file has its
+--      private.paper_score_hidden answers for one student, paper_scores_hidden
+--      for a whole class, the same way. A graded file has its
 --      own answer (private.hand_in_released), and online work is as before.
 --   2. The student is told: my_scores lists them once they're shared.
 --   3. class_grade_of says which filled scores the teacher typed (filled_by_hand).
@@ -12,7 +13,7 @@
 --
 -- Nothing stored changes. Database first: the old app keeps working, and shows
 -- and shares these scores by the same rules. Undo: put the nine functions back
--- (their text before this is in the migrations up to here), then drop the new one.
+-- (their text before this is in the migrations up to here), then drop the two new ones.
 -- =============================================================================
 
 create function private.paper_score_hidden(p_assignment_id uuid, p_student_id uuid)
@@ -38,6 +39,32 @@ as $$
 $$;
 revoke all on function private.paper_score_hidden(uuid, uuid) from public, anon, authenticated;
 
+-- The same answer for everyone in a class, worked out at once: pages for a whole
+-- class (Grades, a semester's count) must never ask student by student.
+create function private.paper_scores_hidden(p_course_id uuid)
+returns table (assignment_id uuid, student_id uuid)
+language sql
+stable
+set search_path = ''
+as $$
+  with work as materialized (
+    select ha.id, ha.class_id, act.id as activity_id, ha.results_hidden_at is not null as put_away, private.hand_in_release_of(h.id) as release
+      from public.activities act
+      join public.hand_ins h on h.id = act.hand_in_id and h.submit_by <> 'online'
+      join public.hand_in_assignments ha on ha.hand_in_id = h.id
+     where act.course_id = p_course_id and (ha.results_hidden_at is not null or ha.results_released_at is null)
+  )
+  select distinct w.id, s.student_id
+    from work w
+    join public.score_changes s on s.activity_id = w.activity_id and (s.kind = 'set' or s.by_hand)
+    join public.class_enrollments e on e.class_id = w.class_id and e.student_id = s.student_id and not private.is_test_student(e.student_id)
+   where case when w.put_away then true
+              when w.release = 'on_grade' then false
+              when w.release = 'after_close' then now() < coalesce(private.hand_in_close_at(w.id, s.student_id), private.hand_in_due_at(w.id, s.student_id), '-infinity'::timestamptz)
+              else true end;
+$$;
+revoke all on function private.paper_scores_hidden(uuid) from public, anon, authenticated;
+
 do $do$
 declare
   v    text;
@@ -55,15 +82,15 @@ begin
        'and g.graded_version_id is not null
                     and not private.hand_in_released(g.graded_version_id)',
        'and case when g.graded_version_id is not null then not private.hand_in_released(g.graded_version_id)
-                             else private.paper_score_hidden(g.hand_in_assignment_id, g.student_id) end'),
+                             else (g.hand_in_assignment_id, g.student_id) in (select p.assignment_id, p.student_id from private.paper_scores_hidden(p_course_id) p) end'),
       ('private.term_left(uuid, public.term_dates, integer)',
        '''unshared'', (select count(*) from hand_ins h where h.total is not null and not private.hand_in_released(h.id))',
        '''unshared'', (select count(*) from hand_ins h where h.total is not null and not private.hand_in_released(h.id))
-              + (select count(*) from items i
+              + (select count(*) from private.paper_scores_hidden(p_course_id) p
+                   join items i on i.item_id = p.assignment_id and i.student_id = p.student_id
                    join public.hand_in_assignments ha on ha.id = i.item_id and ha.archived_at is null
                    join public.hand_ins h on h.id = ha.hand_in_id and h.archived_at is null
-                  where private.paper_score_hidden(ha.id, i.student_id)
-                    and not exists (select 1 from public.hand_in_versions v join public.hand_in_grades g on g.version_id = v.id and g.total is not null
+                  where not exists (select 1 from public.hand_in_versions v join public.hand_in_grades g on g.version_id = v.id and g.total is not null
                                      where v.assignment_id = ha.id and v.student_id = i.student_id))'),
       -- A typed zero for a paper that never came in: not "handed in".
       ('public.my_class_grade(uuid)',

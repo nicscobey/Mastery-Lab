@@ -47,7 +47,8 @@ that can't be read the page says so; it never guesses "Online".
   about the paper. If a file is handed in and graded later, that score takes over. A typed score shows on
   the hand-in's Results and in Check in papers too, where files have no score.
 - A typed score is shared as a graded file's is: it follows "When students see
-  scores", and Hide scores. `private.paper_score_hidden` answers for one student.
+  scores", and Hide scores. `private.paper_score_hidden` answers for one student,
+  `private.paper_scores_hidden` for a class at once (use it for anything about a whole class).
   Once it's shared, the student is told (Home, News), as are their observers, and
   the hand-in's own page shows it with the teacher's note. Until then Grades says
   it isn't shared yet. A filled-in score isn't announced, and shows as before.

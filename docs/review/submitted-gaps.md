@@ -31,7 +31,8 @@ is on main `d01e8ae6`. Not live.
 ## Database
 
 `20271214235950_mastery_lab_paper_scores_shared.sql` (December 14, 2027, 23:59:50),
-before the app. It adds `private.paper_score_hidden` and changes nine functions
+before the app. It adds `private.paper_score_hidden` (one student)
+and `private.paper_scores_hidden` (a class at once, so Grades stays fast), and changes nine functions
 that read: `private.class_grade_items`, `private.class_grade_of`,
 `private.grade_item_times`, `private.term_left`, `class_grade_setup`,
 `class_overview_setup`, `my_class_grade`, `my_score_comparison` and `my_scores`.

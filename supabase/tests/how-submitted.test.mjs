@@ -428,7 +428,12 @@ const onGrades = async (x, who) => {
   return { status: i.status, filled: i.filled ?? null, by: i.filled_by_hand ?? null, released: i.released };
 };
 const news = async (who) => (await s.as(who, 'select kind, assignment_id, has_note from public.my_score_news()')).map((r) => [r.kind, r.assignment_id, r.has_note]);
-const unshared = async (x) => (await one(x.t, 'select public.class_grade_setup($1) as g', [x.c.courseId])).g.hidden;
+const unshared = async (x) => {
+  // The answer for a class at once is the one for each student.
+  const each = await s.owner('select ha.id as assignment_id, e.student_id from public.hand_in_assignments ha join public.class_enrollments e on e.class_id = ha.class_id where ha.class_id = $1 and private.paper_score_hidden(ha.id, e.student_id) order by 1, 2', [x.c.periods[0].id]);
+  assert.deepEqual(await s.owner('select assignment_id, student_id from private.paper_scores_hidden($1) order by 1, 2', [x.c.courseId]), each);
+  return (await one(x.t, 'select public.class_grade_setup($1) as g', [x.c.courseId])).g.hidden;
+};
 
 test('a typed score is shared, and in the news, as soon as it is graded by default', async () => {
   const x = await setup({ by: 'paper' });
@@ -473,12 +478,18 @@ test("a typed score shared after it closes, each student's own time included; on
   await release(x, 'after_close');
   await typeScore(x, x.a, 80);
   assert.deepEqual([(await onGrades(x, x.a)).released, await news(x.a)], [false, []]);
+  assert.equal((await unshared(x)).length, 1);
   await one(x.t, 'select public.update_hand_in_assignment($1, $2, $3)', [x.aid, at(-48 * hour), at(-hour)]);
   assert.deepEqual([(await onGrades(x, x.a)).released, await news(x.a)], [true, [['handin', x.aid, false]]]);
   await one(x.t, 'select public.set_hand_in_student_due($1, $2, $3)', [x.aid, x.a, at(72 * hour)]);
   assert.deepEqual([(await onGrades(x, x.a)).released, await news(x.a)], [false, []]);
+  assert.equal((await unshared(x)).length, 1);
+  await typeScore(x, x.b, 70);
+  assert.equal((await unshared(x)).length, 1, 'only the one with more time');
+  await s.owner('update public.hand_in_assignments set results_hidden_at = now() where id = $1', [x.aid]);
+  assert.equal((await unshared(x)).length, 2, 'Hide scores');
   const y = await setup();
   await release(y, 'manual');
   await typeScore(y, y.a, 80);
-  assert.deepEqual([(await onGrades(y, y.a)).filled, await news(y.a)], [80, []]);
+  assert.deepEqual([(await onGrades(y, y.a)).filled, await news(y.a), await unshared(y)], [80, [], []]);
 });
