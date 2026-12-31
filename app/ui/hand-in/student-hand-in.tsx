@@ -38,8 +38,9 @@ import { SomeoneElse } from "@/app/ui/someone-else";
 import { nameList } from "@/lib/who";
 import type { HandedInVersion, HandInGroup, MyHandIn } from "@/lib/student-hand-ins";
 import { upload } from "@/lib/hand-in/upload";
-import { SubmitHow } from "@/app/ui/hand-in/submit-how";
+import { PaperScoreCard, SubmitHow } from "@/app/ui/hand-in/submit-how";
 import { takesFiles } from "@/lib/submit-by";
+import type { PaperScore } from "@/lib/student-class-grade";
 
 // A student's hand-in (docs/hand-in-grader-calendar-design.md, Part 1): the
 // teacher's instructions, then either the draft (take or choose a photo of
@@ -76,7 +77,7 @@ function uuid() {
   return crypto.randomUUID();
 }
 
-export function StudentHandIn({ handIn, studentId, version = null, now, back, lateClosed = false, ended = null }: { handIn: MyHandIn; studentId: string; /** Which version of the instructions this is. */ version?: string | null; now: number; back?: React.ReactNode; /** Its semester is closed to late work. */ lateClosed?: boolean; /** Its class has ended. */ ended?: EndedClass | null }) {
+export function StudentHandIn({ handIn, paperScore = null, studentId, version = null, now, back, lateClosed = false, ended = null }: { handIn: MyHandIn; /** Typed by the teacher, once it's shared. */ paperScore?: PaperScore | null; studentId: string; /** Which version of the instructions this is. */ version?: string | null; now: number; back?: React.ReactNode; /** Its semester is closed to late work. */ lateClosed?: boolean; /** Its class has ended. */ ended?: EndedClass | null }) {
   const closed = lateClosed || (handIn.closeAt !== null && Date.parse(handIn.closeAt) <= now);
   const late = !handIn.excused && handIn.dueAt !== null && Date.parse(handIn.dueAt) < now;
   const latest = handIn.versions[0] ?? null;
@@ -150,7 +151,9 @@ export function StudentHandIn({ handIn, studentId, version = null, now, back, la
 
       {handIn.group && !handIn.excused && <GroupPanel group={handIn.group} />}
 
-      {!handIn.excused && handIn.submitBy !== "online" && !showReceipt && !lateClosed && <SubmitHow handIn={handIn} closed={closed} />}
+      {paperScore && <PaperScoreCard score={paperScore} />}
+
+      {!handIn.excused && handIn.submitBy !== "online" && !showReceipt && !lateClosed && <SubmitHow handIn={handIn} closed={closed} scored={paperScore !== null} />}
 
       {showReceipt ? (
         <Receipt handIn={handIn} studentId={studentId} version={latest} closed={closed || handIn.excused || !files} earlier={handIn.versions.slice(1)} />

@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { io } from "next/cache";
 import type { CountedExtra, GradeSetup } from "@/lib/class-grade";
-import { gradeLines, toSetup, toStudentClassGrade, type ClosedGrade, type GradeLine, type RawClassGrade as Raw, type StudentClassGrade } from "@/lib/student-class-grade";
+import { gradeLines, paperScoreOf, toItem, toSetup, toStudentClassGrade, type ClosedGrade, type GradeLine, type PaperScore, type RawClassGrade as Raw, type StudentClassGrade } from "@/lib/student-class-grade";
 import { toPlace, toTerm, toTerms, type Place, type Term, type Terms } from "@/lib/semesters";
 import { fromSaved } from "@/lib/semester-close";
 import { getSemesterState } from "@/lib/semester-close-data";
@@ -50,6 +50,16 @@ export async function getMyLookBack(courseId: string): Promise<LookBack> {
     lines: gradeLines(g, closedOf(raw)),
     items: new Map(g.inputs.work.map((w) => [w.id, { percent: w.grade, points: w.points, note: noted.has(w.id) }])),
   };
+}
+
+/** The signed-in student's own; null when there's none they can see, or their score is on their file. */
+export async function getMyPaperScore(courseId: string, assignmentId: string): Promise<PaperScore | null> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_class_grade", { p_course_id: courseId });
+  if (error) throw new Error("Could not load your score.");
+  const raw = (data as Raw | null)?.items.find((i) => i.item_id === assignmentId);
+  return raw?.released ? paperScoreOf(toItem(raw)) : null;
 }
 
 /** The signed-in student's own class grade. Call after requireUser(), inside <Suspense>. */

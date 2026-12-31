@@ -38,7 +38,8 @@ export async function getMyOverview(courseId: string): Promise<ClassOverview | n
 
 /** The teacher's tab. */
 export async function getOverviewSetup(courseId: string): Promise<OverviewSetup> {
-  return toSetup((await ask("class_overview_setup", { p_course_id: courseId })).data);
+  const [{ data }, ways] = await Promise.all([ask("class_overview_setup", { p_course_id: courseId }), getSubmitWays()]);
+  return toSetup(data, ways);
 }
 
 /** A linked parent's page for one of their student's classes. Read once per request. */

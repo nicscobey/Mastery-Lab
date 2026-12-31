@@ -71,6 +71,7 @@ export type SetupDate = {
   minutes: number | null;
   note: string;
   days: { classId: string; at: string | null; on: string | null }[];
+  submitBy: SubmitBy | null;
 };
 export type OverviewSetup = {
   /** The signed-in teacher's own. */
@@ -180,7 +181,7 @@ export function toFamilyOverview(raw: unknown, ways: ReadonlyMap<string, SubmitB
 }
 
 /** class_overview_setup's answer, its dates soonest first. */
-export function toSetup(raw: unknown): OverviewSetup {
+export function toSetup(raw: unknown, ways: ReadonlyMap<string, SubmitBy> = new Map()): OverviewSetup {
   const r = (raw ?? {}) as Raw;
   const first = (d: SetupDate) => d.days.map((x) => x.at ?? `${x.on}T08:00:00Z`).sort()[0] ?? "9";
   return {
@@ -202,6 +203,7 @@ export function toSetup(raw: unknown): OverviewSetup {
         minutes: typeof d.minutes === "number" ? d.minutes : null,
         note: text(d.note),
         days: list(d.days).map((x) => ({ classId: text(x.class_id), at: maybe(x.at), on: maybe(x.on) })),
+        submitBy: submitByOf(text(d.kind), ways.get(text(d.activity_id) || text(d.id))),
       }))
       .sort((a, b) => first(a).localeCompare(first(b)) || a.title.localeCompare(b.title)),
     objectives: list(r.objectives).map((o) => ({ id: text(o.id), title: text(o.title) })),

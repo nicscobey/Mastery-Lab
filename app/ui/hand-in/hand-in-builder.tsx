@@ -586,6 +586,7 @@ function AssignPlanner({
   const [closesAt, setClosesAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [done, setDone] = useState(false);
   const n = chosen.size;
   const picked = unassigned.filter((p) => chosen.has(p.id));
   const rows = unassigned.filter((p) => chosen.has(p.id)).map((p) => ({ label: p.label, opensAt, dueAt }));
@@ -597,6 +598,7 @@ function AssignPlanner({
       setError(problem);
       return;
     }
+    setDone(false);
     setError(null);
     startTransition(async () => {
       const r = await assignHandIn(
@@ -606,6 +608,7 @@ function AssignPlanner({
       );
       if (r.error) setError(r.error);
       if (r.assigned) {
+        setDone(true);
         assigned(r.message ?? `Assigned to ${r.assigned} ${r.assigned === 1 ? "period" : "periods"}`, r.assignedIds ?? []);
       }
     });
@@ -673,6 +676,7 @@ function AssignPlanner({
           blocked={n === 0 ? "Choose at least one period." : (picked.map((p) => who.problem(p.id, { opensAt, dueAt }, now)).find(Boolean) ?? null)}
           students={who.count(picked.map((p) => p.id))}
           busy={pending}
+          done={done}
           onAssign={submit}
           where={{ courseId, kind: "handin", itemId: handInId }}
           testId="hand-in-assign-submit"
@@ -783,6 +787,8 @@ export function ResultsPanel({
   const anyIn = inClass ? scored > 0 || toGrade > 0 : handedIn > 0;
   const manual = (handIn.resultsRelease === "class" ? handIn.classRelease : handIn.resultsRelease) === "manual";
   const gradable = periods.filter((p) => (period === "all" || p.periodId === period) && students.some((s) => s.periodId === p.periodId && s.version !== null));
+  // Scores typed for papers wait to be shown as graded files do.
+  const sharing = periods.filter((p) => gradable.includes(p) || ((period === "all" || p.periodId === period) && handIn.submitBy !== "online" && students.some((s) => s.periodId === p.periodId && s.score !== null)));
   return (
     <div className="space-y-3" data-testid="hand-in-results">
       <div className="flex flex-wrap items-center gap-3">
@@ -817,7 +823,7 @@ export function ResultsPanel({
           </a>
         </div>
       )}
-      {gradable.length > 0 && (
+      {sharing.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           {gradable.map((p) => (
             <a key={p.periodId} href={graderPath(courseId, handIn.id, p.periodId)} className={primaryButtonClass} data-testid="hand-in-grade">
@@ -827,7 +833,7 @@ export function ResultsPanel({
           {gradable.map((p) => (
             <DownloadAll key={`z-${p.periodId}`} handIn={handIn} period={p} many={periods.length > 1} />
           ))}
-          {canEdit && gradable
+          {canEdit && sharing
             .filter((p) => manual || p.resultsHidden)
             .map((p) =>
               p.resultsReleasedAt ? (

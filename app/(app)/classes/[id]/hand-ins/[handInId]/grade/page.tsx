@@ -90,7 +90,7 @@ async function loadWork({ courseId, handInId, period, student, version }: { cour
 
 function GraderSkeleton() {
   return (
-    <div className="flex h-[calc(100dvh-4rem)] flex-col" aria-busy="true" aria-label="Loading the grader">
+    <div className="flex h-[calc(100dvh-4rem)] flex-col lg:h-dvh" aria-busy="true" aria-label="Loading the grader">
       <div className="h-14 bg-navy" />
       <div className="flex flex-1">
         <div className="hidden w-28 border-r border-slate-200 bg-slate-50 lg:block" />

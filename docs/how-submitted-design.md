@@ -27,7 +27,7 @@ and in class there is no upload box.
 
 Student Home (list and calendar), All my work, the class Overview and Unit work,
 the hand-in's own page, the calendar feed, observers' Home, calendar and class
-pages, and for teachers Units (list, week by week, a helper's list), Materials
+pages, and for teachers the class Dashboard (Coming up), Overview (Key dates), Units (list, week by week, a helper's list), Materials
 (a column, a filter, and several set at once with Undo), Home and Coming up.
 
 The words are in `lib/submit-by.ts`, drawn by `app/ui/submit-by.tsx`. What isn't
@@ -46,6 +46,11 @@ that can't be read the page says so; it never guesses "Online".
   where there was none). One from Fill in empty scores doesn't: it says nothing
   about the paper. If a file is handed in and graded later, that score takes over. A typed score shows on
   the hand-in's Results and in Check in papers too, where files have no score.
+- A typed score is shared as a graded file's is: it follows "When students see
+  scores", and Hide scores. `private.paper_score_hidden` answers for one student.
+  Once it's shared, the student is told (Home, News), as are their observers, and
+  the hand-in's own page shows it with the teacher's note. Until then Grades says
+  it isn't shared yet. A filled-in score isn't announced, and shows as before.
 - A paper that's checked in with no score is in Needs grading on Home and the
   class's page, with "Type scores", which opens Grades on that work. It waits
   from the time it was checked in. A semester's "left to grade" counts it too.

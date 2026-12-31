@@ -81,3 +81,12 @@ test("the teacher's dates are soonest first, by their first period", () => {
   assert.deepEqual(v.dates.map((d) => d.title), ["early", "work", "late"]);
   assert.equal(v.everywhere, null);
 });
+
+test("the teacher's dates say how each is submitted, by the class item; one the teacher added has nothing to submit", () => {
+  const days = [{ class_id: "p", at: "2026-11-19T17:00:00Z" }];
+  const v = toSetup(
+    { dates: [{ kind: "quiz", id: "q", activity_id: "act-q", title: "Quiz", days }, { kind: "lab", id: "act-l", lab_id: "titration", days }, { kind: "added", id: "a", title: "Trip", days }] },
+    new Map([["act-q", "paper"], ["act-l", "class"]]),
+  );
+  assert.deepEqual(Object.fromEntries(v.dates.map((d) => [d.id, d.submitBy])), { q: "paper", "act-l": "class", a: null });
+});

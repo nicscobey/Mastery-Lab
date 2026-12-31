@@ -33,6 +33,7 @@ export function AssignButton({
   now,
   blocked,
   busy,
+  done = false,
   onAssign,
   where,
   students = null,
@@ -44,6 +45,8 @@ export function AssignButton({
   /** Why it can't be assigned yet (the button is off), or null. */
   blocked: string | null;
   busy: boolean;
+  /** It's assigned, and the page is catching up. */
+  done?: boolean;
   onAssign: () => void;
   where: { courseId: string; kind: WorkKind; itemId: string };
   /** How many students get it; null: everyone in these periods. */
@@ -61,7 +64,7 @@ export function AssignButton({
       }}
       data-testid={testId}
     >
-      {busy ? "Assigning…" : assignWords(rows, now, { students }).button}
+      {busy ? (done ? "✓ Assigned" : "Assigning…") : assignWords(rows, now, { students }).button}
     </button>
   );
 }

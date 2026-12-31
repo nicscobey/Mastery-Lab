@@ -16,7 +16,7 @@ import { closingOf, toSaved, type Closing, type SavedGrade } from "@/lib/semeste
 import { getSemesterState } from "@/lib/semester-close-data";
 import { countsIn, semesterOf, shownTerm, termsOf, toTerm, type Place, type Term } from "@/lib/semesters";
 import type { GradeMark, ScoreChange } from "@/lib/score-changes";
-import { cellChanged, cellGrade, classGrade, gradeText, realScore, termGrade, unitAverage, type ClassGrade, type GradeSetup } from "@/lib/class-grade";
+import { cellChanged, cellGrade, classGrade, gradeText, hasOwnScore, realScore, termGrade, unitAverage, type ClassGrade, type GradeSetup } from "@/lib/class-grade";
 import { applyFilters, hasStatus, oneList, readGradeFilters, sortRows, type GradeFilters } from "@/lib/grade-filters";
 import { itemGradeView, toCourseGradeView, toItemGradeView, type GradeView } from "@/lib/grade-view";
 import { getClassGradeSetup } from "@/lib/class-grade-data";
@@ -865,13 +865,13 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
     c.toGradeIn = cells.find((x) => hasStatus(x, "to_grade"))?.periodId ?? null;
     c.notShared = hidden.length;
     c.notSharedIn = hidden[0]?.periodId ?? null;
-    c.anyScores = cells.some((x) => realScore(x) !== null);
+    c.anyScores = cells.some(hasOwnScore);
     if (c.kind === "test" || c.kind === "handin") {
       c.sharedIn = shown
-        .map((p) => ({ id: p.id, label: p.label, count: cells.filter((x) => x.periodId === p.id && x.status !== "excused" && !x.unshared && realScore(x) !== null).length }))
+        .map((p) => ({ id: p.id, label: p.label, count: cells.filter((x) => x.periodId === p.id && x.status !== "excused" && !x.unshared && hasOwnScore(x)).length }))
         .filter((p) => p.count > 0);
     }
-    c.filled = cells.filter((x) => x.changed?.word === "Filled in" && !x.change?.byHand).length;
+    c.filled = cells.filter((x) => x.changed?.word === "Filled in").length;
     c.curved = cells.filter((x) => x.changed?.word === "Curved").length;
     c.notCurved = c.curved > 0 ? cells.filter((x) => realScore(x) !== null && !x.change?.curve).length : 0;
     if (groups.some((g) => real(g.rows).some((r) => r.notGiven[i]))) {

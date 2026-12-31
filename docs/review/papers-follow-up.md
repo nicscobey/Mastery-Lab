@@ -1,6 +1,7 @@
 # Papers, five follow-ups
 
-Branch `claude/papers-follow-up`, on release 12 (`ac6f17f3`). Not live.
+Branch `claude/papers-follow-up`, live since December 31, 2026
+(release 12, main `d01e8ae6`).
 
 1. **Units opens faster.** Its count of papers to check in is worked out all at
    once. With 20 paper hand-ins and 150 students: about 350 ms before, 25 ms

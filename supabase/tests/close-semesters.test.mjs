@@ -160,7 +160,12 @@ test('counts of what is left, for the teacher and the admin; the admin gets no s
   assert.deepEqual(await left(), [1, 0]);
   const [{ id: act }] = await s.owner('select id from public.activities where hand_in_id = $1', [notes]);
   await s.as(x.t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: act, student_id: x.a, fill: 70 }])]);
-  assert.equal((await left())[0], 0);
+  assert.deepEqual(await left(), [0, 0]);
+  // Typed, and not shown to students yet.
+  await s.as(x.t, "select public.save_hand_in_results_release($1, 'manual')", [notes]);
+  assert.deepEqual(await left(), [0, 1]);
+  await s.as(x.t, 'select public.release_hand_in_results($1)', [paper]);
+  assert.deepEqual(await left(), [0, 0]);
   const p = await page();
   assert.ok(!JSON.stringify(p).includes(x.a));
   assert.ok(p.classes.every((c) => c.term === 1), 'Semester 2 is not over');

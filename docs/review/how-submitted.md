@@ -1,6 +1,6 @@
 # How each assignment is submitted (`claude/how-submitted`)
 
-On main `07e1f1ff`. Not live. The design: `docs/how-submitted-design.md`.
+Live since December 31, 2026 (release 12, main `d01e8ae6`). The design: `docs/how-submitted-design.md`.
 
 Every place that lists work now says how it's submitted, in a quiet column:
 Online, On paper, Online or on paper, or In class. On a hand-in the teacher

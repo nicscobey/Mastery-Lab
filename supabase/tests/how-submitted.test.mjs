@@ -419,3 +419,66 @@ test("a phone's calendar is told how each one is submitted", async () => {
   const feed = (await s.owner('select public.calendar_feed($1) as f', [token]))[0].f;
   assert.equal(JSON.stringify(feed).includes('"submit_by": "paper"') || JSON.stringify(feed).includes('"submit_by":"paper"'), true);
 });
+
+// A typed score is shown, and told about, by the same rules as a graded file.
+const release = (x, rule) => one(x.t, 'select public.save_hand_in_results_release($1, $2)', [x.item, rule]);
+const onGrades = async (x, who) => {
+  const { items } = (await one(who, 'select public.my_class_grade($1) as g', [x.c.courseId])).g;
+  const i = items.find((r) => r.item_id === x.aid);
+  return { status: i.status, filled: i.filled ?? null, by: i.filled_by_hand ?? null, released: i.released };
+};
+const news = async (who) => (await s.as(who, 'select kind, assignment_id, has_note from public.my_score_news()')).map((r) => [r.kind, r.assignment_id, r.has_note]);
+const unshared = async (x) => (await one(x.t, 'select public.class_grade_setup($1) as g', [x.c.courseId])).g.hidden;
+
+test('a typed score is shared, and in the news, as soon as it is graded by default', async () => {
+  const x = await setup({ by: 'paper' });
+  await fillIn(x, x.b, 50);
+  assert.deepEqual(await news(x.b), [], 'nothing about one filled in');
+  assert.equal((await onGrades(x, x.b)).by, false);
+  await typeScore(x, x.a, 80);
+  assert.deepEqual(await onGrades(x, x.a), { status: (await onGrades(x, x.a)).status, filled: 80, by: true, released: true });
+  assert.deepEqual(await news(x.a), [['handin', x.aid, false]]);
+  assert.deepEqual(await unshared(x), []);
+  await typeScore(x, x.a, null);
+  assert.deepEqual(await news(x.a), [], 'taken away, no news');
+  await typeScore(x, x.a, 0);
+  assert.deepEqual(await news(x.a), [['handin', x.aid, false]], 'a zero is a score');
+  await one(x.t, 'select public.set_work_excused($1, $2, true)', [x.act, x.a]);
+  assert.deepEqual(await news(x.a), [], 'excused');
+});
+
+test('a typed score the teacher has not shown stays hidden: Grades, the news and an observer; then it is shown to all', async () => {
+  const x = await setup({ by: 'paper' });
+  const observer = await createUser(s, 'observer');
+  await linkObserver(s, observer, x.a);
+  const seen = async () => (await one(observer, 'select public.observer_new_scores($1) as r', [x.a])).r;
+  await seen();
+  await release(x, 'manual');
+  await typeScore(x, x.a, 80);
+  await typeScore(x, x.b, 0);
+  const a = await onGrades(x, x.a);
+  assert.deepEqual([a.status, a.filled, a.released], ['score_pending', null, false]);
+  const b = await onGrades(x, x.b);
+  assert.deepEqual([['not_started', 'missing'].includes(b.status), b.filled, b.released, b.by], [true, null, false, false], 'a zero does not say it was handed in');
+  assert.deepEqual([await news(x.a), await news(x.b)], [[], []]);
+  assert.deepEqual((await unshared(x)).length, 2);
+  assert.ok(!JSON.stringify(await seen()).includes(x.aid));
+  await one(x.t, 'select public.release_hand_in_results($1)', [x.aid]);
+  assert.deepEqual([(await onGrades(x, x.a)).filled, await news(x.a), await unshared(x)], [80, [['handin', x.aid, false]], []]);
+  assert.ok(JSON.stringify(await seen()).includes(x.aid));
+});
+
+test("a typed score shared after it closes, each student's own time included; online work is as it was", async () => {
+  const x = await setup({ by: 'class', due: hour });
+  await release(x, 'after_close');
+  await typeScore(x, x.a, 80);
+  assert.deepEqual([(await onGrades(x, x.a)).released, await news(x.a)], [false, []]);
+  await one(x.t, 'select public.update_hand_in_assignment($1, $2, $3)', [x.aid, at(-48 * hour), at(-hour)]);
+  assert.deepEqual([(await onGrades(x, x.a)).released, await news(x.a)], [true, [['handin', x.aid, false]]]);
+  await one(x.t, 'select public.set_hand_in_student_due($1, $2, $3)', [x.aid, x.a, at(72 * hour)]);
+  assert.deepEqual([(await onGrades(x, x.a)).released, await news(x.a)], [false, []]);
+  const y = await setup();
+  await release(y, 'manual');
+  await typeScore(y, y.a, 80);
+  assert.deepEqual([(await onGrades(y, y.a)).filled, await news(y.a)], [80, []]);
+});

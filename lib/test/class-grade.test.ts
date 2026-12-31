@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classGrade, gradeText, itemGrade, itemWords, newestFirst, onePerActivity, type ClassGradeItem } from "@/lib/class-grade";
-import { gradesCsv } from "@/lib/grades";
+import { classGrade, gradeText, hasOwnScore, itemGrade, itemWords, newestFirst, onePerActivity, type ClassGradeItem } from "@/lib/class-grade";
+import { gradesCsv, type GradeCell } from "@/lib/grades";
+import { paperScoreOf, toItem, type RawItem } from "@/lib/student-class-grade";
 
 const cats = [
   { id: "p", name: "Practice", weight: 40 },
@@ -125,4 +126,21 @@ test("CSV: the class grade is a column after Period; All units leaves the plain 
     gradesCsv({ columns: [], rows, averageLabel: null, withClassGrade: true }),
     "Student,Period,Class grade,Missing,Late\r\nAna,P1,89.57,0,0\r\nBen,P1,,0,0\r\n",
   );
+});
+
+test("a score typed for a paper says who entered it; one from Fill in empty scores says it was filled in", () => {
+  const raw = (more: Partial<RawItem>): RawItem => ({
+    kind: "handin", item_id: "i", activity_id: "a", class_id: "p", category_id: null, title: "Lab report", test_kind: null, lab_id: null, graded: true, points: 20,
+    opens_at: "2026-11-01T00:00:00Z", due_at: "2026-11-02T00:00:00Z", status: "score_pending", released: true, term: null, part: null, ...more,
+  });
+  const typed = toItem(raw({ filled: 80, filled_by_hand: true, note: "<p>Neat.</p>" }));
+  assert.equal(itemWords(typed).note, "Entered by your teacher");
+  assert.deepEqual(paperScoreOf(typed), { main: "80%", why: "Entered by your teacher", points: "16 out of 20 points", noteHtml: "<p>Neat.</p>" });
+  const filled = toItem(raw({ filled: 80, filled_by_hand: false }));
+  assert.equal(itemWords(filled).note, "Filled in by your teacher");
+  assert.equal(paperScoreOf(filled), null);
+  assert.equal(paperScoreOf(toItem(raw({ status: "handed_in", grade_pct: 90, filled: 80, filled_by_hand: true }))), null, "their file has the score");
+  // Hidden from students: only one that could be shared counts.
+  const cell = (more: object) => ({ kind: "handin", status: "score_pending", toGrade: false, gradePct: null, change: typed.change, ...more }) as unknown as GradeCell;
+  assert.deepEqual([hasOwnScore(cell({})), hasOwnScore(cell({ change: filled.change })), hasOwnScore(cell({ kind: "test" }))], [true, false, false]);
 });

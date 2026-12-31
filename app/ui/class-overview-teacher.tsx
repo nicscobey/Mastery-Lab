@@ -102,6 +102,7 @@ function SetupDateRow({ d, courseId, unit, periods }: { d: SetupDate; courseId: 
       kind={shownKind(d)}
       word={WORD[shownKind(d)]}
       state={d.note || undefined}
+      submitBy={d.submitBy}
       action={
         d.kind === "added" ? (
           <CourseDateButton

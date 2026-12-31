@@ -255,9 +255,59 @@ test("6b. a score typed in Grades shows on the hand-in's own page; in class, nob
   await expect(presentation).not.toContainText("Handed in");
 });
 
+test("6c. a student is told about a typed score, and sees it on the hand-in's page; one not shown yet stays hidden until Show scores", async ({ page }) => {
+  await signIn(page, w.student.email);
+  const news = page.getByTestId("new-results");
+  await expect(news).toContainText("Reading notes");
+  await expect(news).toContainText("Element presentation");
+  await look(page, "student-new-score");
+  await page.goto(`/hand-ins/${w.past.given}`);
+  const score = page.getByTestId("paper-score");
+  await expect(score).toContainText("80%");
+  await expect(score).toContainText("Entered by your teacher");
+  await expect(page.getByTestId("submit-how")).toContainText("Your teacher has your paper");
+  await expect(page.getByTestId("submit-how")).not.toContainText("once your teacher shares it");
+  await look(page, "student-paper-score");
+
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = (await Session.open("e2e-submit-manual")) as unknown as Db & { close: () => Promise<void> };
+  try {
+    const [{ id: t }] = await s.owner("select id from auth.users where email = $1", [w.teacherEmail]);
+    await s.as(t as string, "select public.save_hand_in_results_release($1, 'manual')", [w.past.item]);
+  } finally {
+    await s.close();
+  }
+  await page.reload();
+  await expect(page.getByTestId("submit-how")).toContainText("Your score shows here and in Grades once your teacher shares it.");
+  await expect(score).toHaveCount(0);
+  await page.goto("/");
+  await settled(page);
+  await expect(news).toContainText("Element presentation");
+  await expect(news).not.toContainText("Reading notes");
+
+  await signIn(page, w.teacherEmail, `/classes/${w.courseId}/hand-ins/${w.past.item}?tab=results`);
+  await page.getByTestId("hand-in-show-scores").click();
+  await acceptConfirm(page);
+  await expect(page.getByTestId("hand-in-released")).toContainText("Scores shown");
+  await signIn(page, w.student.email, `/hand-ins/${w.past.given}`);
+  await expect(score).toContainText("80%");
+});
+
+test("6d. the class Dashboard and the Overview's Key dates say it too", async ({ page }) => {
+  await signIn(page, w.teacherEmail, `/classes/${w.courseId}`);
+  await expect(page.getByTestId("coming-up").filter({ hasText: "Lab report" })).toContainText("Submit on paper");
+  await expect(page.getByTestId("coming-up").filter({ hasText: "Element presentation" })).toContainText("Done in class");
+  await look(page, "teacher-dashboard");
+  await page.goto(`/classes/${w.courseId}/overview`);
+  await expect(page.getByTestId("key-dates").getByTestId("submit-by").first()).toBeVisible();
+  await look(page, "teacher-key-dates");
+});
+
 test("7. an observer sees it too, and teacher Home says it", async ({ page }) => {
   await signIn(page, w.parent.email);
   await expect(word(page, "Lab report")).toContainText(/on paper/i);
+  await expect(page.getByTestId("new-scores")).toContainText("Reading notes");
   await look(page, "observer-home");
   await signIn(page, w.teacherEmail, "/coming-up");
   await expect(page.getByTestId("coming-up-item").filter({ hasText: "Lab report" })).toContainText("Submit on paper");
