@@ -38,6 +38,11 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Fill in empty scores leaves typed scores alone (Dec 30, 2026): not live
+
+On `claude/fill-keeps-typed`, on release 12 (`d01e8ae6`). One small migration, database first.
+Review: `docs/review/fill-keeps-typed.md`.
+
 # A refused page is checked in the same way until you're back (Dec 30, 2026): not live
 
 Branch `claude/refused-start`, on `claude/shared-browser-start-2`. Also a clearer line for a teacher or observer on a

@@ -214,3 +214,46 @@ test("a phone: the details are a sheet from the bottom, and nothing runs off the
   await saved(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+test("Fill in empty scores leaves a score typed on missing work, and so does its Undo", async ({ page }) => {
+  await openGrades(page);
+  await cell(page, "Extra practice").click();
+  await page.keyboard.type("70%");
+  await page.keyboard.press("Enter");
+  await expect(text(page, "Extra practice")).toContainText("70%");
+  await saved(page);
+  const choose = async (name: string) => {
+    await page.getByRole("button", { name: "Options for Extra practice" }).click();
+    await page.getByTestId("column-menu").getByRole("menuitem", { name }).click();
+  };
+  await choose("Fill in empty scores…");
+  const box = page.getByTestId("change-scores");
+  await expect(box).toContainText("So are scores you typed.");
+  await box.getByRole("combobox", { name: "Points or percent" }).selectOption("percent");
+  await box.getByRole("textbox", { name: "Score" }).fill("20");
+  for (const who of ["Everyone with no score, due or not", "Students who are missing it"]) {
+    await box.getByRole("radio", { name: who }).check();
+    await expect(box.getByTestId("score-preview").locator("tbody tr")).toHaveCount(1);
+    await expect(box.getByTestId("score-preview")).toContainText("Ben");
+  }
+  await box.getByRole("button", { name: "Apply to 1 score" }).click();
+  await expect(text(page, "Extra practice", "Ben")).toContainText("20%");
+  await expect(text(page, "Extra practice")).toContainText("70%");
+  await page.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
+  await expect(text(page, "Extra practice", "Ben")).toHaveText("0%Missing");
+  await expect(text(page, "Extra practice")).toContainText("70%");
+  // Filled in again, and taken back from the menu.
+  await choose("Fill in empty scores…");
+  await box.getByRole("button", { name: "Apply to 1 score" }).click();
+  await expect(box).toHaveCount(0);
+  await choose("Undo filled-in scores");
+  await expect(page.getByTestId("toast")).toContainText("Took back the filled-in scores");
+  await expect(text(page, "Extra practice", "Ben")).toHaveText("0%Missing");
+  await page.reload();
+  await settled(page);
+  await expect(text(page, "Extra practice")).toContainText("70%");
+  await cell(page, "Extra practice").click();
+  await page.keyboard.press("Delete");
+  await expect(text(page, "Extra practice")).toHaveText("0%Missing");
+  await saved(page);
+});

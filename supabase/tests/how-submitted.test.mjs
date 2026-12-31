@@ -148,6 +148,9 @@ test('a score from Fill in empty scores says nothing about a paper; one typed ov
   await typeScore(x, x.a, 50, { fill_by_hand: false });
   assert.equal((await cell(x, x.a)).status, 'missing');
   // Checked in, a filled-in score isn't the paper's: it still waits for one.
+  await fillIn(x, x.b, 30);
+  assert.equal((await cell(x, x.b)).status, 'handed_in', 'filling in leaves the typed one');
+  await typeScore(x, x.b, null);
   await fillIn(x, x.b, 50);
   await check(x.t, x.aid, { [x.b]: true });
   assert.equal((await s.as(x.t, 'select waiting from public.work_to_grade() where papers')).length, 1);

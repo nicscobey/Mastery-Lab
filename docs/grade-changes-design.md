@@ -27,6 +27,8 @@ because they change the same grade views.
 - Type a score, in points or percent. It starts at 0.
 - **Who:** students who are missing it (chosen to start), or everyone with no
   score. Work waiting to be graded, or that a student has open, isn't empty.
+  Neither is a score the teacher typed for a student, a zero too. The database keeps it as
+  well, so Undo can't take away one typed after the fill.
 - **If a student hands it in later, their real score takes over** once it's
   graded, with any late policy (decided by Nic, Dec 22).
 

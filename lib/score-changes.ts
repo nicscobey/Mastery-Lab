@@ -86,11 +86,11 @@ export type ScoreRow = {
 export type NewScore = { id: string; name: string; from: number | null; to: number };
 
 export type FillWho = "missing" | "all";
-/** Who gets the score. Work that's open, or waiting to be graded, isn't empty. */
+/** Who gets the score. Work that's open, or waiting to be graded, isn't empty, and neither is a score the teacher typed. */
 export function toFill(rows: ScoreRow[], who: FillWho, percent: number | null): NewScore[] {
   if (percent === null) return [];
   return rows
-    .filter((r) => (r.status === "missing" || (who === "all" && r.status === "not_started")) && (r.change?.set ?? null) === null && r.change?.filled !== percent)
+    .filter((r) => (r.status === "missing" || (who === "all" && r.status === "not_started")) && !scoredByHand(r.change) && r.change?.filled !== percent)
     .map((r) => ({ id: r.id, name: r.name, from: r.now, to: percent }));
 }
 

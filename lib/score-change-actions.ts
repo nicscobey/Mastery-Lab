@@ -18,7 +18,7 @@ import { createClient } from "@/lib/supabase/server";
 /** Which column, and which students: one period or all of them, as Grades shows it. */
 export type ScorePlace = { courseId: string; activityId: string; periodId: string | null; semester: Term | null };
 type Row = { student_id: string; percent: number | null; allow_over: boolean };
-/** `before`: what Undo puts back. */
+/** `before`: what Undo puts back. `count`: how many changed; a score typed in Grades meanwhile stays (set_score_changes). */
 export type ChangeResult = { error: string } | { before: Row[]; count: number };
 
 const validPlace = (p: ScorePlace) => isUuid(p.courseId) && isUuid(p.activityId) && (p.periodId === null || isUuid(p.periodId));
@@ -52,8 +52,10 @@ async function save(place: ScorePlace, kind: "fill" | "curve", rows: Row[]): Pro
   const { data, error } = await supabase.rpc("set_score_changes", { p_activity_id: place.activityId, p_kind: kind, p_rows: rows });
   if (error) return { error: saveError(error).error };
   revalidatePath(classPath(place.courseId), "layout");
-  return { before: data as Row[], count: rows.length };
+  return { before: data as Row[], count: (data as Row[]).length };
 }
+
+const CHANGED = "Some scores changed while this was open. Close it, open it again and check the new preview.";
 
 /** Saves only what the preview showed: if a score changed since, it says so and saves nothing. */
 async function apply(place: ScorePlace, kind: "fill" | "curve", work: (rows: ScoreRow[]) => { next: NewScore[]; percent: number | null; over: boolean }, seen: NewScore[]): Promise<ChangeResult> {
@@ -62,9 +64,10 @@ async function apply(place: ScorePlace, kind: "fill" | "curve", work: (rows: Sco
   const { next, percent, over } = work(now.rows);
   const key = (list: NewScore[]) => JSON.stringify(list.map((s) => [s.id, s.from, s.to]).sort());
   if (next.length === 0 || percent === null || !Array.isArray(seen) || key(next) !== key(seen)) {
-    return { error: "Some scores changed while this was open. Close it, open it again and check the new preview." };
+    return { error: CHANGED };
   }
-  return save(place, kind, next.map((s) => ({ student_id: s.id, percent, allow_over: over })));
+  const saved = await save(place, kind, next.map((s) => ({ student_id: s.id, percent, allow_over: over })));
+  return "count" in saved && saved.count === 0 ? { error: CHANGED } : saved;
 }
 
 const inRange = (n: unknown, max: number): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= max;
@@ -85,8 +88,10 @@ export async function removeChanges(place: ScorePlace, kind: "fill" | "curve"): 
   if ("error" in now) return now;
   if (kind !== "fill" && kind !== "curve") return { error: RELOAD };
   const rows = now.rows.filter((r) => (kind === "fill" ? r.change?.filled != null && !r.change.byHand : r.change?.curve != null));
-  if (rows.length === 0) return { error: "There's nothing to undo here anymore." };
-  return save(place, kind, rows.map((r) => ({ student_id: r.id, percent: null, allow_over: false })));
+  const nothing = { error: "There's nothing to undo here anymore." };
+  if (rows.length === 0) return nothing;
+  const undone = await save(place, kind, rows.map((r) => ({ student_id: r.id, percent: null, allow_over: false })));
+  return "count" in undone && undone.count === 0 ? nothing : undone;
 }
 
 /** The message's Undo: puts back what the last change replaced. */
