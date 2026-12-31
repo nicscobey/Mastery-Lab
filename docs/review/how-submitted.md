@@ -57,6 +57,20 @@ In the cloud, on this branch:
 - Browser, WebKit: this feature's tests, the class page, observers, Materials,
   moving things in Units, and releasing scores: 45 passed.
 
+Joined with `claude/next-fixes` (branch `claude/release-12`): three clashes, in
+the Unit work list, student Home and the student's class data. An attempt the
+teacher gave keeps its place, its words and its opening time. On that:
+
+- Type check and lint clean; unit 1,564 passed (without `safe-fetch`). The
+  database is as above: the fixes have no migration.
+- Browser, Chromium: 34 files on students, hand-ins, quizzes and notes: 302
+  passed.
+- Browser, WebKit: 15 files. All pass but one: `56-grader-student` test 2 can't pass in
+  Linux's WebKit, which names downloads differently (e2e/lanes.mjs), so it
+  runs on the Mac. `97-made-notes` test 9 failed once and passed with its whole
+  file on the next run: the words box took the cursor as the title was being
+  typed. This release doesn't change the notes editor.
+
 Not run yet: a separate retest, GitHub's checks (the rest of WebKit), and the
 Mac-only set.
 
