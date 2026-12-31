@@ -129,6 +129,7 @@ export function DensityCanvas(props: DensityCanvasProps) {
   return (
     <LabStage
       quality={props.quality}
+      fewerDots
       camera={{ view, limits: ORBIT_LIMITS[view], goal, start: OVERVIEW, orbit: props.orbit }}
       salty={props.salty && { cue: props.salty, targets: SALTY_TARGETS }}
       benchBottle={false}

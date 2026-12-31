@@ -13,6 +13,7 @@ import { Room, preloadRoom } from "../room/room";
 import type { SaltyStand } from "../salty/salty";
 import { SaltyOnStage, type SaltyCue } from "../salty/salty-on-stage";
 import { CompileAhead } from "./compile-ahead";
+import { FewerDots, useFewerDots } from "./fewer-dots-step";
 import { GlassArea } from "./glass-area";
 import { HANDS_LAYER, SALTY_LAYER } from "./layers";
 import { LeanEffects } from "./lean-effects";
@@ -73,6 +74,8 @@ export type LabStageProps = {
   afterCamera?: React.ReactNode;
   /** The room's own wash bottle on the bench (decor); off for a lab that has a wash bottle of its own there. */
   benchBottle?: boolean;
+  /** On Medium, draws fewer dots and builds the full-size picture from the frames before (fewer-dots.ts). */
+  fewerDots?: boolean;
   /**
    * Somewhere other than the bright room (the hologram table's, with the
    * lights down): its own surfaces, how bright the lights are (1: as usual),
@@ -129,6 +132,7 @@ function Scene(props: LabStageProps) {
   const retina = useThree((s) => s.viewport.dpr) >= 2;
   const rich = isRich(props.quality);
   const finish = rich && !props.place;
+  const fewer = useFewerDots(!!props.fewerDots && finish && !high);
   const salty = props.salty;
   const keep = salty?.cue.keepClear;
   const place = props.place;
@@ -168,9 +172,10 @@ function Scene(props: LabStageProps) {
       <FpsMeter fpsRef={props.fpsRef} />
       <CompileAhead quality={props.quality} composer={composer} />
       {rich && <GlassArea composer={composer} />}
+      {fewer && <FewerDots composer={composer} />}
       <ReadyProbe quality={props.quality} onSlow={props.onDecline} onReady={props.onReady} />
       {finish && (
-        <EffectComposer ref={composer} multisampling={high ? 4 : 2}>
+        <EffectComposer ref={composer} multisampling={high ? 4 : fewer ? 0 : 2}>
           <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality={high ? "medium" : "performance"} halfRes={!high || retina} />
           {/* focusRange (meters in focus) is eased per view by CameraRig. */}
           <DepthOfField ref={dof} target={focus} focusRange={1.4} bokehScale={1.6} />
