@@ -11,7 +11,7 @@
 // Every spec file falls in exactly one lane (run.mjs checks, and stops if a
 // new file fits none: add its prefix to a lane). The lanes are balanced by how
 // long each file took in a full run (Dec 23, 2026), counting .both specs twice
-// (Chromium and WebKit). A cloud computer stops a lane at 45 minutes, so keep
+// (Chromium and WebKit). A lane's tests are stopped at 45 minutes in the cloud, so keep
 // them even: before adding a long spec, pick the shortest lane.
 //
 // Nine lanes. The 3D lab specs share one lane ("labs"): each draws the lab
