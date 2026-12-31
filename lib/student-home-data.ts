@@ -5,9 +5,11 @@ import { assignmentAction, handInLine, videoLine, workLine } from "@/app/ui/stud
 import { myLabAction } from "@/lib/lab-grades";
 import { studentHandInPath, studentTestPath } from "@/lib/paths";
 import type { ScorePart } from "@/lib/score-so-far";
-import { takeAgain, type HomeHomework, type HomeTest } from "@/lib/student-home";
-import { getMyTests, type StudentAssignment, type StudentCourse } from "@/lib/student-pages-data";
+import { type HomeHomework, type HomeTest } from "@/lib/student-home";
+import { attemptToTake, getMyTests, getMyTestSettings, type StudentAssignment, type StudentCourse } from "@/lib/student-pages-data";
 import { rowsFor } from "@/lib/supabase/rows";
+import { submitByOf, type SubmitBy } from "@/lib/submit-by";
+import { getSubmitWays } from "@/lib/submit-ways-data";
 import { createClient } from "@/lib/supabase/server";
 import { lessonMark } from "@/lib/lessons/kind";
 
@@ -17,6 +19,9 @@ import { lessonMark } from "@/lib/lessons/kind";
 
 /** A homework row, ready to show (the browser sorts it into lists by its local day). */
 export type HomeItem = HomeHomework & {
+  submitBy: SubmitBy;
+  /** On paper, and the teacher hasn't said whether it came in: past due, it isn't Missing. */
+  unchecked: boolean;
   lesson?: true;
   period: string | null;
   /** "1 of 3 skills proficient", "Trial 2 of 3", "Not started". */
@@ -36,7 +41,7 @@ export type HomeItem = HomeHomework & {
   fullScreen?: boolean;
 };
 
-export type HomeTestItem = HomeTest & { period: string | null; href: string; studyHref: string; resources?: LinkedResource[] };
+export type HomeTestItem = HomeTest & { submitBy: SubmitBy; period: string | null; href: string; studyHref: string; resources?: LinkedResource[] };
 
 export type StudentHomeData = {
   /** The student's classes in Home's order and colors (the calendar's class switches). */
@@ -79,6 +84,8 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
         const progress = a.kind === "practice" && !a.answered && !a.excused ? "Not started" : workLine(a);
         return {
           kind: a.kind as "practice" | "lab" | "video" | "handin",
+          submitBy: a.submitBy,
+          unchecked: a.kind === "handin" && a.submitBy !== "online" && a.handIn?.paper !== "missing",
           ...lessonMark(a.lab?.labId),
           id: a.id,
           title: a.title,
@@ -105,14 +112,15 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
       }),
   );
 
-  const [hidden, feed, myTests, own] = await Promise.all([
+  const [hidden, feed, myTests, own, ways] = await Promise.all([
     supabase.from("student_hidden_items").select("item_kind, item_id, hidden_at"),
     supabase.rpc("my_calendar_feed"),
     courses.length ? getMyTests(courses.map((c) => c.id)) : [],
     // What a teacher set for this student alone: another attempt, or their own opening time.
-    supabase.from("assessment_student_settings").select("assignment_id, attempts_allowed, opens_at").eq("student_id", studentId),
+    getMyTestSettings(studentId),
+    getSubmitWays(),
   ]);
-  if (hidden.error || feed.error || own.error) throw new Error("Could not load your Home.");
+  if (hidden.error || feed.error) throw new Error("Could not load your Home.");
 
   // Dismissed while past due; with a new due time since, it's back.
   const hiddenAt = new Map((hidden.data ?? []).map((h) => [`${h.item_kind}:${h.item_id}`, h.hidden_at as string]));
@@ -123,17 +131,13 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
 
   // Every quiz and test (the calendar shows past ones too); "Study N skills"
   // is only for the ones still to take (the List's card).
-  const ownOf = new Map((own.data ?? []).map((s) => [s.assignment_id as string, { attemptsAllowed: Number(s.attempts_allowed), opensAt: (s.opens_at as string | null) ?? null }]));
   const now = Date.now();
   const rows = myTests
     .filter((r) => byCourse.has(r.course_id as string))
     .map((r) => {
-      const mine = ownOf.get(r.assessment_assignment_id as string) ?? null;
+      const mine = own.get(r.assessment_assignment_id as string) ?? null;
       const opensAt = mine?.opensAt ?? (r.opens_at as string);
-      const again =
-        r.status === "submitted"
-          ? takeAgain({ excused: r.excused === true, attemptsUsed: Number(r.attempts_used ?? 0), own: mine, opensAt, closesAt: (r.my_close_at as string | null) ?? null, nextAttemptAt: (r.next_attempt_at as string | null) ?? null }, now)
-          : null;
+      const again = attemptToTake(r, mine, now);
       return { ...r, opens_at: again?.opensAt ?? opensAt, status: again?.status ?? (r.status as HomeTest["status"]), attempt: again?.attempt ?? null };
     });
   const toTake = new Set(["upcoming", "open", "in_progress"]);
@@ -177,6 +181,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
         id,
         title: r.title as string,
         kind: r.kind as "quiz" | "test",
+        submitBy: submitByOf("test", ways.get(id))!,
         courseId: course.id,
         className: course.name,
         color: course.color,

@@ -1,5 +1,14 @@
 # Waiting for you
 
+- **Scores typed for papers are shared like any other** (`claude/submitted-gaps`,
+  not live): students are told, "When students see scores" is followed, and four
+  small gaps. One database change. A 6-step hand test is in `submitted-gaps.md`.
+- **Papers in Needs grading** (live, release 12): papers
+  with no score are on Home's list, and Units counts papers
+  faster. One database change. A 5-step hand test is in `papers-follow-up.md`.
+- **How each assignment is submitted** (live, release 12): Online,
+  On paper, Either one or In class, shown wherever work is listed, and Check in
+  papers. One database change. A 9-step hand test is in `how-submitted.md`.
 - **Three bone lists for the bone labs** (`claude/anatomy-bone-levels`, live since Dec 29 (evening), `9eccdc85`):
   look at the drawing of adding one lab by itself, and check the new bones'
   facts. See `anatomy-bone-levels.md`.
@@ -36,22 +45,34 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
-# Esc in a box, on a slow Mac (Dec 30, 2026): not live
+# Fill in empty scores leaves typed scores alone (Dec 30, 2026): not live
+
+On `claude/fill-keeps-typed`, on release 12 (`d01e8ae6`). One small migration, database first.
+Review: `docs/review/fill-keeps-typed.md`.
+
+# A refused page is checked in the same way until you're back (Dec 30, 2026): not live
+
+Branch `claude/refused-start`, on `claude/shared-browser-start-2`. Also a clearer line for a teacher or observer on a
+student's own link to a lab, why a quiz the teacher grades in full has no numbers in its results, and an attempt a
+teacher gave counts as work to do on the class page. No migration. Review: `docs/review/refused-start.md`.
+
+# Esc in a box, on a slow Mac (Dec 30, 2026): live since Dec 30, `07e1f1ff`
 
 On `claude/shared-browser-start-2`. In a locked quiz, full screen has 3 seconds to close after Esc in one of our boxes, not 1.
 No migration. Review: `docs/review/esc-three-seconds.md`.
 
-# Another attempt shows on Home (Dec 30, 2026): not live
+# Another attempt shows on Home (Dec 30, 2026): live since Dec 30, `07e1f1ff`
 
 On `claude/shared-browser-start-2`. An attempt a teacher gave one student is on their Home until it's taken. No migration.
 **For Nic to confirm:** unused attempts that everyone may take don't show there. Review: `docs/review/another-attempt-home.md`.
 
-# A page checks who is signed in before it saves or starts (Dec 30, 2026): not live
+# Two students in one browser (Dec 30, 2026): live since Dec 30, `07e1f1ff`
 
-On `claude/shared-browser-start-2`. For a student's handouts, videos, hand-ins, quizzes, lessons, practice and labs.
-No migration. Review: `docs/review/shared-browser.md` and `docs/review/shared-browser-start.md`.
+A page left open when another student signs in no longer saves, answers, hands in or starts as them: handouts, videos,
+hand-ins, quizzes, lessons, practice and labs. In `claude/shared-browser-start-2`. No migration. Review:
+`docs/review/shared-browser.md` and `docs/review/shared-browser-start.md`.
 
-# A box ticked just as the page's code arrives counts (Dec 30, 2026): not live
+# A box ticked just as the page's code arrives counts (Dec 30, 2026): live since Dec 30, `07e1f1ff`
 
 On `claude/shared-browser-start-2`. A tick or words given in the moment the page's code reaches the box stayed on the
 screen, or went back, and weren't saved; now they are, once. So are words typed on a handout that early.
@@ -62,6 +83,11 @@ No migration. Review: `docs/review/early-ticks.md`.
 Branch `claude/notes-view`, on `claude/scroll-shadow`. Every slide as the class sees it, the handout and answer
 key as the pages they print on, black and white printing, and a teacher's own page in place of STEMwise's. One
 migration, December 14, 2027, 23:58. `docs/review/notes-view.md`.
+
+# A PDF shows when its page is opened again (Dec 30, 2026): not live
+
+On `claude/pdf-again`. A hand-in opened a second time said "This page didn't load" until a reload; so did a quiz's paper
+with files on it. No migration. Review: `docs/review/pdf-again.md`.
 
 # Small fixes to Notes (Dec 30, 2026): live since Dec 30, `c038dda5`
 

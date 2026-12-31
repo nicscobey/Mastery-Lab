@@ -58,6 +58,29 @@ test('a change sits beside the score, answers with what was there, and goes away
   assert.deepEqual([curved.curve, curved.curve_over, curved.filled], [5, true, null]);
 });
 
+test('a score typed in Grades stays: a fill leaves it, and Undo never takes it away or brings it back as filled in', async () => {
+  const x = await setup();
+  const type = (student, fill) => s.as(x.t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: x.lab, student_id: student, fill }])]);
+  const now = async (student) => (await s.owner("select percent::float8 as percent, by_hand from public.score_changes where activity_id = $1 and student_id = $2 and kind = 'fill'", [x.lab, student]))[0] ?? null;
+  await type(x.a, 70);
+  // Only the empty one is filled in, and Undo is told of it alone.
+  const before = await set(x.t, x.lab, 'fill', [row(x.a, 0), row(x.b, 0)]);
+  assert.deepEqual(before, [row(x.b, null)]);
+  assert.deepEqual([await now(x.a), await now(x.b)], [{ percent: 70, by_hand: true }, { percent: 0, by_hand: false }]);
+  // Typed over the filled-in one, then the message's Undo is pressed.
+  await type(x.b, 85);
+  assert.deepEqual(await set(x.t, x.lab, 'fill', before), []);
+  assert.deepEqual(await now(x.b), { percent: 85, by_hand: true });
+  // "Undo filled-in scores" leaves both; the teacher takes one away in Grades, and then it's empty.
+  assert.deepEqual(await set(x.t, x.lab, 'fill', [row(x.a, null), row(x.b, null)]), []);
+  assert.equal((await now(x.a)).percent, 70);
+  await type(x.b, null);
+  assert.deepEqual(await set(x.t, x.lab, 'fill', [row(x.b, 40)]), [row(x.b, null)]);
+  assert.deepEqual(await now(x.b), { percent: 40, by_hand: false });
+  // A curve has nothing to do with it.
+  assert.deepEqual(await set(x.t, x.lab, 'curve', [row(x.a, 5)]), [row(x.a, null)]);
+});
+
 test('only the item\'s teacher, for students of the class, with a real score', async () => {
   const x = await setup();
   const other = await setup();

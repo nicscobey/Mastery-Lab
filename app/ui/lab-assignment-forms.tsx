@@ -117,6 +117,7 @@ function LabAssignFields({
   const assigned = useAssignedToast(courseId, "lab");
   const [state, setState] = useState<LabFormState>(undefined);
   const [pending, startTransition] = useTransition();
+  const [done, setDone] = useState(false);
   // Nothing ticked in advance: the teacher picks who gets it.
   const who = useWhoPlan("lab");
   const [chosen, setChosen] = useState<string[]>(() => periods.flatMap((p) => (p.id === who.start ? [p.id] : [])));
@@ -137,10 +138,12 @@ function LabAssignFields({
     const formData = new FormData(e.currentTarget);
     if (!(await okToAssign(rows, { courseId, kind: "lab", itemId: activityId }, students))) return;
     onSubmit();
+    setDone(false);
     startTransition(async () => {
       const r = await createLabAssignments(courseId, activityId, formData, Object.fromEntries(picked.map((p) => [p.id, who.payload(p.id, usual)])));
       setState(r);
       setChosen([]);
+      setDone(!!r?.assignedIds?.length);
       if (r?.assignedIds?.length) assigned(`Assigned to ${r.assignedIds.length} ${r.assignedIds.length === 1 ? "period" : "periods"}`, r.assignedIds);
     });
   };
@@ -199,7 +202,7 @@ function LabAssignFields({
       <ErrorText state={state} />
       <button type="submit" disabled={pending || rows.length === 0 || (graded && needsCategory) || whoProblem !== null} aria-busy={pending} className={primaryButtonClass}>
         {pending
-          ? "Assigning…"
+          ? done ? "✓ Assigned" : "Assigning…"
           : graded && needsCategory
             ? PICK_CATEGORY
             : assignWords(rows, now, { students }).button}

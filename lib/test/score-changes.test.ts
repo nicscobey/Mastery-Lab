@@ -46,6 +46,9 @@ test("who a fill changes", () => {
   assert.deepEqual(toFill(rows, "missing", 0).map((s) => s.id), ["ana"], "already filled in with the same score");
   assert.deepEqual(toFill(rows, "all", 50), [{ id: "ana", name: "ana", from: 0, to: 50 }, { id: "ben", name: "ben", from: null, to: 50 }, { id: "fay", name: "fay", from: 0, to: 50 }]);
   assert.deepEqual(toFill(rows, "all", null), []);
+  const typed = (over: Partial<ScoreChange>) => ({ filled: null, curve: null, ...over });
+  const kept = [row("gus", "missing", null, 70, typed({ filled: 70, byHand: true })), row("hal", "not_started", null, 0, typed({ filled: 0, byHand: true })), row("ivy", "missing", null, 80, typed({ set: 80 }))];
+  for (const who of ["missing", "all"] as const) assert.deepEqual(toFill(kept, who, 50), [], "typed for that student, a zero too");
 });
 
 test("who a curve changes; a second curve starts from the real scores", () => {

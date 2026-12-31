@@ -16,6 +16,7 @@ import { ExcusedNote, LateClosedNote } from "@/app/ui/excused-note";
 import { RubricToRead } from "@/app/ui/rubric/view";
 import { LocalTime } from "@/app/ui/local-time";
 import { HandInUpdated } from "@/app/ui/work-updated";
+import { SubmitWord } from "@/app/ui/submit-by";
 import { RichContent } from "@/app/ui/rich-content";
 import { instructionsHasContent } from "@/lib/instructions";
 import { HEIC_MESSAGE, isImageFile, isPdfFile, PageFileError, prepareImage, preparePdf } from "@/lib/hand-in/image";
@@ -37,6 +38,9 @@ import { SomeoneElse } from "@/app/ui/someone-else";
 import { nameList } from "@/lib/who";
 import type { HandedInVersion, HandInGroup, MyHandIn } from "@/lib/student-hand-ins";
 import { upload } from "@/lib/hand-in/upload";
+import { PaperScoreCard, SubmitHow } from "@/app/ui/hand-in/submit-how";
+import { takesFiles } from "@/lib/submit-by";
+import type { PaperScore } from "@/lib/student-class-grade";
 
 // A student's hand-in (docs/hand-in-grader-calendar-design.md, Part 1): the
 // teacher's instructions, then either the draft (take or choose a photo of
@@ -73,12 +77,18 @@ function uuid() {
   return crypto.randomUUID();
 }
 
-export function StudentHandIn({ handIn, studentId, version = null, now, back, lateClosed = false, ended = null }: { handIn: MyHandIn; studentId: string; /** Which version of the instructions this is. */ version?: string | null; now: number; back?: React.ReactNode; /** Its semester is closed to late work. */ lateClosed?: boolean; /** Its class has ended. */ ended?: EndedClass | null }) {
+export function StudentHandIn({ handIn, paperScore = null, studentId, version = null, now, back, lateClosed = false, ended = null }: { handIn: MyHandIn; /** Typed by the teacher, once it's shared. */ paperScore?: PaperScore | null; studentId: string; /** Which version of the instructions this is. */ version?: string | null; now: number; back?: React.ReactNode; /** Its semester is closed to late work. */ lateClosed?: boolean; /** Its class has ended. */ ended?: EndedClass | null }) {
   const closed = lateClosed || (handIn.closeAt !== null && Date.parse(handIn.closeAt) <= now);
   const late = !handIn.excused && handIn.dueAt !== null && Date.parse(handIn.dueAt) < now;
   const latest = handIn.versions[0] ?? null;
   // The receipt shows once handed in, unless a new draft has been started.
-  const showReceipt = latest !== null && handIn.draft.length === 0;
+  // Files are added here only when the teacher takes them.
+  const files = takesFiles(handIn.submitBy);
+  const showReceipt = latest !== null && (handIn.draft.length === 0 || !files);
+  // A paper past its due time may be with the teacher: late only once they say it's missing.
+  const overdue = late && !latest && (handIn.submitBy === "online" || handIn.paper === "missing");
+  // The paper is with the teacher: nothing more to add, unless they'd started to.
+  const checkedIn = handIn.paper === "in" && !latest && handIn.draft.length === 0;
   return (
     <article className="space-y-5" data-testid="student-hand-in">
       <PageTop className="space-y-1">
@@ -89,17 +99,19 @@ export function StudentHandIn({ handIn, studentId, version = null, now, back, la
           {handIn.className && <span>{handIn.className}</span>}
           <span aria-hidden>·</span>
           {handIn.dueAt ? (
-            <span className={late && !latest ? "font-medium text-red-700" : undefined} data-testid="hand-in-due">
+            <span className={overdue ? "font-medium text-red-700" : undefined} data-testid="hand-in-due">
               Due <LocalTime value={handIn.dueAt} />
-              {late && !latest && " · past due"}
+              {overdue && " · past due"}
             </span>
           ) : (
             <span>No due date</span>
           )}
           <span aria-hidden>·</span>
           <span>{pointsText(handIn.points)}</span>
+          <span aria-hidden>·</span>
+          <SubmitWord by={handIn.submitBy} whole className="text-slate-700" />
         </p>
-        {handIn.closeAt && !closed && late && (
+        {handIn.closeAt && !closed && late && files && !checkedIn && (
           <p className="text-sm text-slate-700">
             You can still hand it in until <LocalTime value={handIn.closeAt} />. It will be marked late.
           </p>
@@ -113,8 +125,8 @@ export function StudentHandIn({ handIn, studentId, version = null, now, back, la
           id={handIn.assignmentId}
           studentId={studentId}
           version={version}
-          parts={{ html: handIn.instructionsHtml, points: handIn.points, rubric: (handIn.rubric?.rows ?? []).map(({ title, points }) => ({ title, points })), fileTypes: handIn.fileTypes }}
-          photos={handIn.draft.length}
+          parts={{ html: handIn.instructionsHtml, points: handIn.points, rubric: (handIn.rubric?.rows ?? []).map(({ title, points }) => ({ title, points })), fileTypes: files ? handIn.fileTypes : undefined, submitBy: handIn.submitBy, submitNote: handIn.submitNote ?? "" }}
+          photos={files ? handIn.draft.length : 0}
         />
       )}
 
@@ -139,9 +151,13 @@ export function StudentHandIn({ handIn, studentId, version = null, now, back, la
 
       {handIn.group && !handIn.excused && <GroupPanel group={handIn.group} />}
 
+      {paperScore && <PaperScoreCard score={paperScore} />}
+
+      {!handIn.excused && handIn.submitBy !== "online" && !showReceipt && !lateClosed && <SubmitHow handIn={handIn} closed={closed} scored={paperScore !== null} />}
+
       {showReceipt ? (
-        <Receipt handIn={handIn} studentId={studentId} version={latest} closed={closed || handIn.excused} earlier={handIn.versions.slice(1)} />
-      ) : handIn.excused ? null : lateClosed ? (
+        <Receipt handIn={handIn} studentId={studentId} version={latest} closed={closed || handIn.excused || !files} earlier={handIn.versions.slice(1)} />
+      ) : handIn.excused || checkedIn || (!files && !lateClosed) ? null : lateClosed ? (
         <LateClosedNote what="hand this in" ended={ended} />
       ) : closed ? (
         <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800" role="status" data-testid="hand-in-closed">

@@ -171,7 +171,7 @@ export default function InvestigationLab({ access }: { access: LabAccess }) {
   }, [waiting, run, noBench, state.bench.log.length]);
 
   // ---------------------------------------------------------------- saving and coming back
-  const saver = useAttempt({ saves: access.saves && !access.preview, events, atOnce: SAVE_AT_ONCE });
+  const saver = useAttempt({ me: access.me, saves: access.saves && !access.preview, events, atOnce: SAVE_AT_ONCE });
   const { syncRef, note: saveNote, status: syncStatus, connecting, scoring, handInError, setHandInError } = saver;
   const attemptId = useRef<string | null>(null);
   const syncNow = useRef<SyncSnapshot | null>(null);
@@ -209,7 +209,7 @@ export default function InvestigationLab({ access }: { access: LabAccess }) {
     open(saved.jar, replay(saved.events, saved.jar), saved.events, saved.drafts, saved.answers);
     saver.connect(saved, () => syncNow.current!);
   };
-  const begin = (fresh: boolean) => saver.begin(() => startInvestigation(fresh, assignmentId, access.me), applySaved, startLocal);
+  const begin = (fresh: boolean) => saver.begin((me) => startInvestigation(fresh, assignmentId, me), applySaved, startLocal);
   const enterLab = async () => {
     // Full screen first: the browser allows it only straight after the click.
     await screen.enter();

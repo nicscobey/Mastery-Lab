@@ -384,7 +384,7 @@ export default function DissectionLab({ labId, title, access, list: ofClass }: {
   }
 
   // ---------------------------------------------------------------- saving and resuming
-  const saver = useAttempt({ saves: access.saves && !access.preview, events, atOnce: SAVE_AT_ONCE });
+  const saver = useAttempt({ me: access.me, saves: access.saves && !access.preview, events, atOnce: SAVE_AT_ONCE });
   const { syncRef, note: saveNote, status: syncStatus, connecting, scoring, handInError, setHandInError } = saver;
   useEffect(() => {
     onExit.current = () => void syncRef.current?.saveOnLeave();
@@ -457,7 +457,7 @@ export default function DissectionLab({ labId, title, access, list: ofClass }: {
     setResumed(begun);
     saver.connect(saved, () => syncNow.current!);
   };
-  const begin = (chosen: LabMode, fresh: boolean) => saver.begin(() => startDissection(labId, fresh, assignmentId, access.me), applySaved, () => startLocal(chosen));
+  const begin = (chosen: LabMode, fresh: boolean) => saver.begin((me) => startDissection(labId, fresh, assignmentId, me), applySaved, () => startLocal(chosen));
   const enterLab = async (chosen: LabMode) => {
     const fresh = chosen !== mode || events.length === 0 || ended !== null;
     // Full screen first: the browser allows it only straight after the click.

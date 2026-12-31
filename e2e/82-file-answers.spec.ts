@@ -132,5 +132,11 @@ test("3. the teacher grades with the file and the photo in view", async ({ page 
   await page.goto(`/classes/${c.courseId}/tests/${c.quizId}/periods/${c.periodId}`);
   await seen(page, "test-result-row").getByRole("link", { name: "View paper" }).click();
   await expect(seen(page, "answer-file-page")).toHaveCount(2);
+  await expect(seen(page, "pdf-page").first()).toHaveAttribute("data-drawn", "true", { timeout: 30_000 });
+  // Left and opened again with no load, the file is drawn again.
+  await page.goBack();
+  await seen(page, "test-result-row").getByRole("link", { name: "View paper" }).click();
+  await expect(seen(page, "answer-file-page")).toHaveCount(2);
+  await expect(seen(page, "pdf-page").first()).toHaveAttribute("data-drawn", "true", { timeout: 30_000 });
   await expect(page.locator("body")).not.toContainText(/master/i);
 });

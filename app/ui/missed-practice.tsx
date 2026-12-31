@@ -61,8 +61,8 @@ export function MissedPractice({
   const [skillId, setSkillId] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Refused by the check of who is signed in: the question that was asked for.
-  const [notMine, setNotMine] = useState<{ id: string; swap: boolean } | null>(null);
+  // Refused by the check of who is signed in: the question that was asked for, or an answer to the one on screen.
+  const [notMine, setNotMine] = useState<{ id: string; swap: boolean } | "answer" | null>(null);
   const [swapped, setSwapped] = useState(false);
   // This answer finished the skill: the points it earned back (0: none).
   const [finishing, setFinishing] = useState<number | null>(null);
@@ -169,6 +169,7 @@ export function MissedPractice({
     const mine = turn.current;
     setPending(true);
     setError(null);
+    setNotMine(null);
     const r = await answerMissedCard(card.itemId, {
       choice: sent.choice,
       boxes: sent.boxes,
@@ -176,9 +177,10 @@ export function MissedPractice({
       placed: sent.placed,
       plain: sent.reading?.plain,
       unit: sent.reading?.unit,
-    }).catch(() => OFFLINE);
+    }, me).catch(() => OFFLINE);
     if (mine !== turn.current) return;
     setPending(false);
+    if (!r.ok && r.someoneElse) return setNotMine("answer");
     if (!r.ok) return setError(r.error);
     const { feedback, marks, finished, earnedNow } = r.value;
     setSwapped(false);
@@ -228,7 +230,9 @@ export function MissedPractice({
           ? "Not quite. The explanation below shows the way."
           : "Not quite. Look at the right answer. You'll get another one like it.";
   const mood = !feedback ? "focused" : finishedNow ? "excited" : feedback.isCorrect ? "happy" : "thinking";
-  const errorBox = notMine ? (
+  const errorBox = notMine === "answer" ? (
+    <SomeoneElse so="your answer wasn’t checked" then="press Try again" mine="page" own={page} onTryAgain={() => void check()} />
+  ) : notMine ? (
     <SomeoneElse so="there’s no new question" then="press Try again" mine="page" own={page} onTryAgain={() => void deal(notMine.id, notMine.swap)} />
   ) : error && (
     <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

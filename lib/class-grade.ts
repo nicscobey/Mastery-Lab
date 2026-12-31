@@ -1,6 +1,6 @@
 import { stillGrading, type SoFar } from "@/lib/score-so-far";
 import { toDrop } from "@/lib/drop-lowest";
-import { markOf, noScore, typedScore, withChange, type ScoreChange } from "@/lib/score-changes";
+import { markOf, noScore, scoredByHand, typedScore, withChange, type ScoreChange } from "@/lib/score-changes";
 import { letterFor, oneDecimal, type Letters } from "@/lib/letters";
 import { partsOf, termName, type Place, type Term, type Terms } from "@/lib/semesters";
 import { countedGrade, mean, pickCell, type CellStatus, type GradeCell } from "@/lib/grades";
@@ -207,13 +207,17 @@ export const cellGrade = (cell: GradeCell | null): number | null =>
 export const realScore = (cell: GradeCell | null): number | null =>
   !cell || noScore(cell.status) ? null : cellGrade({ ...cell, change: cell.change ? { ...cell.change, curve: null } : null });
 
+/** A score that can be shared or hidden: a real one, or one typed for a paper that's in. */
+export const hasOwnScore = (cell: GradeCell): boolean =>
+  realScore(cell) !== null || (cell.kind === "handin" && cell.toGrade === false && cell.status === "score_pending" && scoredByHand(cell.change));
+
 /** What the teacher's change makes of a cell, for the table and the export; null when it changes nothing. A null `pct`: it no longer counts. */
 export function cellChanged(cell: GradeCell): GradeCell["changed"] {
   const { change, status } = cell;
   if (!change || status === "excused" || cell.mode !== "graded") return null;
   const pct = cellGrade(cell);
   if (noScore(status)) {
-    if (typedScore(status, change) !== null) return { word: "Filled in", pct };
+    if (typedScore(status, change) !== null) return { word: scoredByHand(change) ? "Entered" : "Filled in", pct };
     return markOf(status, change) ? { word: "Entered", pct } : null;
   }
   if (pct === null) return markOf(status, change) ? { word: "Entered", pct } : null;
@@ -270,7 +274,7 @@ function enteredWords(i: ClassGradeItem, grade: number | null, typed: number | n
     return { main: missing ? "Missing" : i.status === "missing" ? "No score yet" : countedWords({ ...i, change: null }).main, note: "Doesn’t count for or against you", tone: missing ? "missing" : "waiting" };
   }
   if (missing && typed === null && noScore(i.status)) return { main: "Missing", note: `Counts as ${gradeText(grade)}`, tone: "missing" };
-  const by = typed === null ? null : noScore(i.status) ? "Filled in by your teacher" : "Entered by your teacher";
+  const by = typed === null ? null : noScore(i.status) && !scoredByHand(i.change) ? "Filled in by your teacher" : "Entered by your teacher";
   const why = missing ? (by ? "Missing." : "Marked missing by your teacher") : off;
   return { main: gradeText(grade), note: by && why ? `${by}. ${why}` : (by ?? why), tone: missing ? "missing" : late ? "late" : "grade" };
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { CalendarFeed } from "@/app/ui/calendar-feed";
 import { EmptyLine, HomePanel, SubHead, homeLink } from "@/app/ui/home/panels";
-import { HomeworkRow, OpenTestRows, WorkRows, type StudentWorkRow } from "@/app/ui/home/student-rows";
+import { HomeworkRow, OpenTestRows, WorkHead, WorkRows, type StudentWorkRow } from "@/app/ui/home/student-rows";
 import { useInBrowser } from "@/app/ui/local-time";
 import { SaltyFace } from "@/app/ui/salty-face";
 import { HomeCalendar } from "@/app/ui/student-home-calendar";
@@ -110,7 +110,7 @@ function Due({ data }: { data: StudentHomeData }) {
         ) : (
           <div className="divide-y divide-itemline">
             {lists.pastDue.length > 0 && (
-              <Group title="Past due" more={lists.pastDue.length - HOME_LIMITS.pastDue}>
+              <Group title="Past due" more={lists.pastDue.length - HOME_LIMITS.pastDue} first>
                 <ul className="divide-y divide-slate-200 text-sm" data-testid="past-due">
                   {lists.pastDue.slice(0, HOME_LIMITS.pastDue).map((h) => (
                     <HomeworkRow key={`${h.kind}:${h.id}`} h={h} now={now} past />
@@ -118,9 +118,9 @@ function Due({ data }: { data: StudentHomeData }) {
                 </ul>
               </Group>
             )}
-            <Day title="Today" rows={lists.today} most={HOME_LIMITS.today} now={now} testId="due-today" />
-            <Day title={tomorrowHeading(lists.tomorrowDate, now)} rows={lists.tomorrow} most={HOME_LIMITS.today} now={now} testId="due-tomorrow" />
-            <Day title="Coming up" rows={lists.comingUp} most={HOME_LIMITS.workAhead} now={now} testId="coming-up" />
+            <Day title="Today" rows={lists.today} most={HOME_LIMITS.today} now={now} testId="due-today" first={lists.pastDue.length === 0} />
+            <Day title={tomorrowHeading(lists.tomorrowDate, now)} rows={lists.tomorrow} most={HOME_LIMITS.today} now={now} testId="due-tomorrow" first={lists.pastDue.length + lists.today.length === 0} />
+            <Day title="Coming up" rows={lists.comingUp} most={HOME_LIMITS.workAhead} now={now} testId="coming-up" first={lists.pastDue.length + lists.today.length + lists.tomorrow.length === 0} />
           </div>
         )}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-itemline px-4 py-2.5 text-sm">
@@ -134,22 +134,25 @@ function Due({ data }: { data: StudentHomeData }) {
   );
 }
 
-function Day({ title, rows, most, now, testId }: { title: string; rows: StudentWorkRow[]; most: number; now: Date; testId: string }) {
+function Day({ title, rows, most, now, testId, first }: { first: boolean; title: string; rows: StudentWorkRow[]; most: number; now: Date; testId: string }) {
   if (rows.length === 0) return null;
   return (
-    <Group title={title} more={rows.length - most}>
+    <Group title={title} more={rows.length - most} first={first}>
       <WorkRows rows={rows.slice(0, most)} now={now} testId={testId} />
     </Group>
   );
 }
 
-function Group({ title, more, children }: { title: string; more: number; children: React.ReactNode }) {
+function Group({ title, more, first, children }: { /** The first one names the column. */ first: boolean; title: string; more: number; children: React.ReactNode }) {
+  const name = (
+    <>
+      {title}
+      {more > 0 && <span className="font-normal"> · {more} more in all my work</span>}
+    </>
+  );
   return (
     <div>
-      <SubHead>
-        {title}
-        {more > 0 && <span className="font-normal"> · {more} more in all my work</span>}
-      </SubHead>
+      <SubHead>{first ? <WorkHead>{name}</WorkHead> : name}</SubHead>
       {children}
     </div>
   );

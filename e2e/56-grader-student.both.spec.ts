@@ -12,7 +12,8 @@ import { seed } from "./seed-data";
 // one copy and the period's zip, each with the comments drawn in; then the
 // student sees the score, the rubric rows, the note and the numbered
 // comments, which jump to their pins; downloads a copy; and at phone width
-// the work comes first, the comments below. Its own class of 2 students
+// the work comes first, the comments below; and a hand-in opened a second
+// time without a reload (7). Its own class of 2 students
 // who each handed in 2 pages (e2e/grader-seed.ts); the first is graded.
 
 test.describe.configure({ mode: "serial" });
@@ -190,4 +191,26 @@ test("6. signing out on one computer leaves the other signed in, and its hand-in
   await sessionsOf(id, true);
   await page.goto(path);
   await expect(page.getByTestId("receipt-score")).toBeVisible();
+});
+
+/** The PDF's first page, drawn. */
+const drawn = (page: Page) => expect(page.getByTestId("pdf-page").filter({ visible: true }).first()).toHaveAttribute("data-drawn", "true", { timeout: 30_000 });
+
+test("7. left by a link and opened again, a hand-in shows its pages each time", async ({ page }) => {
+  await signIn(page, g.students[1].email);
+  await closeTour(page);
+  await page.goto(`/hand-ins/${g.assignmentId}`);
+  await drawn(page);
+  const name = (await page.locator("h1").filter({ visible: true }).innerText()).trim();
+  await page.evaluate(() => Object.assign(window, { sameLoad: true }));
+  for (let i = 0; i < 2; i++) {
+    await page.locator("main").getByRole("link", { name: /^←/ }).filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/classes\//);
+    await page.getByRole("link", { name, exact: true }).filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(new RegExp(`/hand-ins/${g.assignmentId}`));
+    await expect(page.getByTestId("receipt-score")).toBeVisible();
+    await drawn(page);
+  }
+  // With no load of the whole page in between.
+  expect(await page.evaluate(() => "sameLoad" in window)).toBe(true);
 });

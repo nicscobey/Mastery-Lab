@@ -1,9 +1,10 @@
-import { classGrade, itemGrade, newestFirst, onePerActivity, type ClassGrade, type ClassGradeItem, type GradeSetup } from "@/lib/class-grade";
+import { classGrade, itemGrade, itemWords, newestFirst, onePerActivity, type ClassGrade, type ClassGradeItem, type GradeSetup } from "@/lib/class-grade";
 import { gradeFrom, isIn, type GradeExtra, type GradeInputs } from "@/lib/grade-inputs";
+import { pointsText } from "@/lib/hand-in/settings";
 import { getLab } from "@/lib/labs/registry";
 import { toLetters } from "@/lib/letters";
 import { toSoFar } from "@/lib/score-so-far";
-import type { GradeMark, ScoreChange } from "@/lib/score-changes";
+import { noScore, scoredByHand, type GradeMark, type ScoreChange } from "@/lib/score-changes";
 import { semesterOf, shownTerm, termsOf, toPlace, toTerms, type Term, type Terms } from "@/lib/semesters";
 
 // One student's class grade, shaped from what the database sends
@@ -105,6 +106,8 @@ export type RawItem = {
   late_deduction?: number | null;
   policy_on?: boolean | null;
   filled?: number | null;
+  /** The teacher typed it for this student: not from Fill in empty scores. */
+  filled_by_hand?: boolean;
   curve?: number | null;
   curve_over?: boolean;
   set?: number | null;
@@ -150,10 +153,11 @@ export type RawClassGrade = {
 const num = (n: number | null | undefined) => (n == null ? null : Number(n));
 
 /** Null when the teacher changed nothing. */
-export function toChange(r: Pick<RawItem, "filled" | "curve" | "curve_over" | "set" | "mark" | "mark_percent" | "mark_over">): ScoreChange | null {
+export function toChange(r: Pick<RawItem, "filled" | "filled_by_hand" | "curve" | "curve_over" | "set" | "mark" | "mark_percent" | "mark_over">): ScoreChange | null {
   if (r.filled == null && r.curve == null && r.set == null && r.mark == null) return null;
   return {
     filled: num(r.filled),
+    ...(r.filled != null && r.filled_by_hand ? { byHand: true } : {}),
     curve: r.curve == null ? null : { add: Number(r.curve), over: r.curve_over === true },
     set: num(r.set),
     mark: r.mark == null ? null : { is: r.mark, percent: Number(r.mark_percent ?? 0), over: r.mark_over === true },
@@ -166,7 +170,7 @@ export const toSetup = (r: Pick<RawClassGrade, "weighted" | "letters" | "categor
   categories: r.categories.map((c) => ({ id: c.id, name: c.name, weight: Number(c.weight), drop: Number(c.drop ?? 0) })),
 });
 
-const toItem = (r: RawItem): ClassGradeItem => ({
+export const toItem = (r: RawItem): ClassGradeItem => ({
   kind: r.kind,
   itemId: r.item_id,
   activityId: r.activity_id,
@@ -193,6 +197,15 @@ const toItem = (r: RawItem): ClassGradeItem => ({
   term: toPlace(r.term),
   part: toPlace(r.part),
 });
+
+/** A score the teacher typed for work with no file graded, in the words Grades uses. */
+export type PaperScore = { main: string; why: string | null; points: string | null; noteHtml: string | null };
+export function paperScoreOf(i: ClassGradeItem): PaperScore | null {
+  if (!noScore(i.status) || !scoredByHand(i.change)) return null;
+  const { main, note } = itemWords(i);
+  const grade = itemGrade(i);
+  return { main, why: note, points: grade === null || i.points === 0 ? null : `${Number(((grade * i.points) / 100).toFixed(2))} out of ${pointsText(i.points)}`, noteHtml: i.note ?? null };
+}
 
 /** A grade in a list of classes: a semester's, or the class's. "waiting": a score in it isn't shared yet. */
 export type GradeLine = { term: Term | null; overall: number | null; letter: string | null; waiting: boolean };

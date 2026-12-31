@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { makeLogin } from "./grader-seed";
 import { seedFamily } from "./family-seed";
-import { closeTour, settled } from "./helpers";
+import { closeTour, renewalDue, settled } from "./helpers";
 import { localSupabase } from "./local-supabase.mjs";
 import { seed } from "./seed-data";
 import { serveClip } from "./video-clip";
@@ -86,7 +86,8 @@ test("a video's place: the page checks who is signed in before it saves", async 
   await signIn(other, w.kim);
   await tryAgain(page).click();
   await expect(notMine(page)).toHaveCount(0);
-  expect(await count("video_progress", w.kim, w.video, "and furthest_seconds >= 1")).toBe(1);
+  // The message goes as the save starts, so wait for the save.
+  await expect.poll(() => count("video_progress", w.kim, w.video, "and furthest_seconds >= 1")).toBe(1);
   expect(await count("video_progress", w.leo, w.video)).toBe(0);
 });
 
@@ -199,4 +200,88 @@ test("phone photos: the page checks who is signed in before it asks for them", a
   await other.goto(handIn);
   await expect(other.getByTestId("draft-page").filter({ hasText: "from phone" })).toHaveCount(1, { timeout: 45_000 });
   await expect.poll(() => count("hand_in_phone_pages", w.leo, w.handIn)).toBe(0);
+});
+
+/** Two more students in the class. */
+const newcomers = () =>
+db(async (s) => {
+    const [{ code }] = await s.owner("select j.code from public.class_join_codes j join public.video_assignments a on a.class_id = j.class_id where a.id = $1", [w.drive]);
+    const join = async () => {
+      const who = await makeLogin(s as never, `again-${Math.random().toString(36).slice(2, 8)}@stemwise.test`);
+      await s.as(who.id, "select public.join_class($1)", [code]);
+      return who;
+    };
+    return [await join(), await join()];
+  });
+
+test("“I've watched it” and Hand in, once refused, are checked in the same way until you're back", async ({ page, context }) => {
+  test.setTimeout(180_000);
+  await page.route(/google\.com/, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<p>A video</p>" }));
+  const [mia, noah] = await newcomers();
+  // Each has a page ready to hand in.
+  const handIn = `/hand-ins/${w.handIn}`;
+  for (const who of [noah, mia]) {
+    await signIn(page, who);
+    await page.goto(handIn);
+    await settled(page);
+    await page.getByTestId("file-input").setInputFiles(PHOTO);
+    await expect(page.getByTestId("draft-status")).toContainText("Saved as a draft", { timeout: 45_000 });
+  }
+  const works = [
+    { path: `/videos/${w.drive}`, press: page.getByTestId("mark-watched"), table: "video_progress", given: w.drive },
+    { path: handIn, press: page.getByTestId("hand-in-submit"), table: "hand_in_versions", given: w.handIn },
+  ];
+  for (const { path, press, table, given } of works) {
+    await signIn(page, mia);
+    await page.goto(path);
+    await settled(page);
+    const other = await besides(context, noah);
+    await page.bringToFront();
+    await renewalDue(context);
+    for (let i = 0; i < 3; i++) {
+      await press.click();
+      await page.waitForTimeout(1_500);
+      await expect(notMine(page)).toBeVisible();
+      await expect(press).toBeEnabled();
+    }
+    expect(await count(table, noah, given)).toBe(0);
+    await signIn(other, mia);
+    await page.bringToFront();
+    await press.click();
+    await expect.poll(() => count(table, mia, given), { timeout: 30_000 }).toBe(1);
+    await expect(notMine(page)).toHaveCount(0);
+    expect(await count(table, noah, given)).toBe(0);
+    await other.close();
+  }
+});
+
+test("the phone's code on a hand-in: the page checks who is signed in once it's closed", async ({ page, context }) => {
+  test.setTimeout(180_000);
+  const [mia, noah] = await newcomers();
+  const handIn = `/hand-ins/${w.handIn}`;
+  // One page ready to hand in, and the other student's two.
+  for (const [who, pages] of [[noah, 2], [mia, 1]] as const) {
+    await signIn(page, who);
+    await page.goto(handIn);
+    await settled(page);
+    await page.getByTestId("file-input").setInputFiles(Array.from({ length: pages }, () => PHOTO));
+    await expect(page.getByTestId("draft-page")).toHaveCount(pages, { timeout: 45_000 });
+    await expect(page.getByTestId("draft-status")).toContainText("Saved as a draft", { timeout: 45_000 });
+  }
+  await page.getByTestId("use-phone").click();
+  await expect(page.getByTestId("phone-short-code")).toBeVisible();
+  const other = await besides(context, noah);
+  await page.bringToFront();
+  await renewalDue(context);
+  await page.getByTestId("phone-panel-close").click();
+  await page.waitForTimeout(2_500);
+  await expect(page.getByTestId("draft-page")).toHaveCount(1);
+  await page.getByTestId("hand-in-submit").click();
+  await expect(notMine(page)).toContainText("this wasn’t handed in");
+  expect(await count("hand_in_versions", noah, w.handIn)).toBe(0);
+  await signIn(other, mia);
+  await page.bringToFront();
+  await page.getByTestId("hand-in-submit").click();
+  await expect.poll(() => count("hand_in_versions", mia, w.handIn), { timeout: 30_000 }).toBe(1);
+  expect(await count("hand_in_versions", noah, w.handIn)).toBe(0);
 });

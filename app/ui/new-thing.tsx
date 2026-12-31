@@ -208,7 +208,7 @@ export function NewHandInItem({ courseId, unitId, label }: { courseId: string; u
         className="menu-item"
         data-testid="new-hand-in"
       >
-        <MenuWords icon={<KindIcon kind="handin" />} label={pending ? "Making it…" : label} hint={pending ? null : "photos of work on paper"} />
+        <MenuWords icon={<KindIcon kind="handin" />} label={pending ? "Making it…" : label} hint={pending ? null : "online, on paper or in class"} />
       </button>
       {error && (
         <p role="alert" className="px-3 pb-2 text-xs text-red-700">

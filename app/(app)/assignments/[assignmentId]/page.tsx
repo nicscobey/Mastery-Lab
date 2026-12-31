@@ -1,3 +1,4 @@
+import { KeptPage } from "@/app/ui/kept-page";
 import { ItemStrip } from "@/app/ui/class-strip-for";
 import { ClassStripPlace } from "@/app/ui/class-strip";
 import { PageSkeleton } from "@/app/ui/page-top";
@@ -44,7 +45,9 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
   if (!overview) notFound();
   return (
     <>
-      <PracticeOverview key={user.id} me={user.id} overview={overview} ended={ended !== null} back={<UnitBackLink here={{ kind: "practice", id: assignmentId }} />} />
+      <KeptPage me={user.id}>
+        <PracticeOverview me={user.id} overview={overview} ended={ended !== null} back={<UnitBackLink here={{ kind: "practice", id: assignmentId }} />} />
+      </KeptPage>
       <ItemSteps here={{ kind: "practice", id: assignmentId }} />
     </>
   );

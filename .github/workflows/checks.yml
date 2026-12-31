@@ -102,8 +102,10 @@ jobs:
     name: Browser lane ${{ matrix.lane }}
     needs: lanes
     runs-on: ubuntu-latest
-    # The tests take 20 to 25; a slow download of the browsers has taken 21 more.
-    timeout-minutes: 45
+    # The tests have their own 45 minutes (below), and the browsers' install its own 40, so a
+    # slow download can't use up the tests' time: it has taken 25 (Dec 31, 2026).
+    # This is only for what neither of them stops.
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
@@ -129,9 +131,11 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install Chromium and WebKit
         if: steps.browsers.outputs.cache-hit != 'true'
+        timeout-minutes: 40
         run: npx playwright install --with-deps chromium webkit
       - name: Install the browsers' system libraries
         if: steps.browsers.outputs.cache-hit == 'true'
+        timeout-minutes: 40
         run: npx playwright install-deps chromium webkit
       - name: Cache the test build
         uses: actions/cache@v4
@@ -148,6 +152,7 @@ jobs:
       # Starts the browser tests' own local Supabase (e2e/stack.mjs), builds
       # the app, and runs this one lane in both browsers.
       - name: Browser tests, lane ${{ matrix.lane }}
+        timeout-minutes: 45
         run: npm run test:e2e -- --cloud --lane=${{ matrix.lane }}
       - name: Keep this lane's report
         if: always()

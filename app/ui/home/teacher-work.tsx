@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { HomePanel, RowList, SeeAll, rowLink } from "@/app/ui/home/panels";
 import { DateTile } from "@/app/ui/key-date";
+import { SubmitWord } from "@/app/ui/submit-by";
 import { periodNames } from "@/lib/class-overview";
 import { HOME_LIMITS, type ComingItem, type DatedWork } from "@/lib/home-items";
 import { COMING_UP, handInPath, labActivityPath, practicePath, testPath, videoPath } from "@/lib/paths";
@@ -39,7 +40,7 @@ export function ComingRows({ items }: { items: ComingItem[] }) {
             i.questions !== null && `${i.questions} ${i.questions === 1 ? "question" : "questions"}`
           ) : i.total === 0 ? (
             "No students yet"
-          ) : (
+          ) : i.submitBy === "class" ? null : (
             <>
               <strong>
                 {i.done} of {i.total}
@@ -58,6 +59,7 @@ export function ComingRows({ items }: { items: ComingItem[] }) {
                 {kindWord(i)} · {i.course}, {periodNames(i.periods)}
                 {i.varies && " · dates vary"}
               </p>
+              <SubmitWord by={i.submitBy} whole className="block text-sm text-slate-700" />
               <p className="text-slate-900 sm:hidden">{right}</p>
             </div>
             <p className="shrink-0 text-right text-slate-900 max-sm:hidden">{right}</p>

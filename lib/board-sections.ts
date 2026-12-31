@@ -4,17 +4,25 @@ import type { ClassActivity, ClassContent, ClassHandIn, ClassLab, ClassNote, Cla
 import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitSummary } from "@/lib/class-units";
 import { usesBoneList } from "@/lib/labs/dissection/labs";
 import { getLab, labSourceLine } from "@/lib/labs/registry";
-import { handInPath, labActivityPath, newPracticePath, newSkillPath, notesPath, practicePath, resourcePath, skillPath, testPath, videoPath } from "@/lib/paths";
+import { checkInPath, handInPath, labActivityPath, newPracticePath, newSkillPath, notesPath, practicePath, resourcePath, skillPath, testPath, videoPath } from "@/lib/paths";
 import { forStudents, givenWords, hasAnswers, hasHandout, madeHere, partList, presentHref, studentsStuck, videoStuck, whoIsSet } from "@/lib/notes";
 import { fileKindText, fileSizeText } from "@/lib/rich-render";
 import { questionsLabel } from "@/lib/test-rules";
 import { siteName, unitFilePath } from "@/lib/unit-links";
+import { submitByOf, type SubmitBy } from "@/lib/submit-by";
 import { lengthLabel, SOURCE_LABELS } from "@/lib/videos";
 import { HIDDEN, itemVisibility, SHOWN, unitVisibility } from "@/lib/visibility";
 import { lessonMark } from "@/lib/lessons/kind";
 
 /** A class's things as Units and Materials show them: each unit in order, then what's in no unit. */
-export function boardSections(content: ClassContent, now: Date, toGrade: Record<string, number>, dues: Map<string, string>): BoardSection[] {
+export function boardSections(
+  content: ClassContent,
+  now: Date,
+  toGrade: Record<string, number>,
+  dues: Map<string, string>,
+  /** What isn't simply online (getSubmitWays), and papers still to check in, by class item. */
+  { ways, toCheckIn = {} }: { ways: ReadonlyMap<string, SubmitBy>; toCheckIn?: Record<string, number> },
+): BoardSection[] {
   const { course, units, activities, skills } = content;
   const states = unitStates(
     units.map((u) => u.id),
@@ -205,6 +213,7 @@ export function boardSections(content: ClassContent, now: Date, toGrade: Record<
       badge: h.archived ? "Archived" : null,
       detail: `${h.points} ${h.points === 1 ? "point" : "points"}`,
       toGrade: toGrade[h.activityId] ? { count: toGrade[h.activityId], href: handInPath(course.id, h.handInId, "results") } : undefined,
+      toCheckIn: toCheckIn[h.activityId] ? { count: toCheckIn[h.activityId], href: checkInPath(course.id, h.handInId) } : undefined,
       ...seen(h.assignments),
       immediate: false,
       blocked: [],
@@ -252,7 +261,7 @@ export function boardSections(content: ClassContent, now: Date, toGrade: Record<
       newPracticeHref: newPracticePath(course.id, id),
       newSkillHref: newSkillPath(course.id, id),
       // eslint-disable-next-line @typescript-eslint/no-unused-vars -- position only orders the list
-      activities: acts.map(({ position, ...a }) => a),
+      activities: acts.map(({ position, ...a }) => ({ ...a, submitBy: submitByOf(a.kind, ways.get(a.activityId)) })),
       skills: sks.map((s) => ({
         id: s.id,
         title: s.title,

@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
 
 /** A unit on the Units tab: a region named by its heading. */
 export const unit = (page: Page, title: string) => page.getByRole("region", { name: title, exact: true });
@@ -125,4 +125,14 @@ export async function slowly(page: Page, path: string) {
       all.lateCode = { push: run };
       waiting.forEach(run);
     });
+}
+
+/** The sign-in is due to be renewed: the next thing the page sends renews it. */
+export async function renewalDue(context: BrowserContext) {
+  const kept = (await context.cookies()).filter((c) => /^sb-.*auth-token/.test(c.name)).sort((a, b) => a.name.localeCompare(b.name));
+  const signIn = JSON.parse(Buffer.from(kept.map((c) => c.value).join("").replace(/^base64-/, ""), "base64url").toString());
+  signIn.expires_at = Math.floor(Date.now() / 1000) - 60;
+  const value = `base64-${Buffer.from(JSON.stringify(signIn)).toString("base64url")}`;
+  const size = Math.max(...kept.map((c) => c.value.length));
+  await context.addCookies(kept.map((c, i) => ({ ...c, value: value.slice(i * size, i === kept.length - 1 ? undefined : (i + 1) * size) })));
 }

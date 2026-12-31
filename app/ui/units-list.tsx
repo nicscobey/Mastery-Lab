@@ -2,6 +2,7 @@ import Link from "next/link";
 import { KindTag } from "@/app/ui/kind-tag";
 import { LocalTime } from "@/app/ui/local-time";
 import { RichContent } from "@/app/ui/rich-content";
+import { SubmitWord } from "@/app/ui/submit-by";
 import type { BoardActivity, BoardSection } from "@/app/ui/units-board";
 import { shownKind } from "@/lib/lessons/kind";
 
@@ -23,6 +24,13 @@ export function UnitsList({ sections }: { sections: BoardSection[] }) {
           </summary>
           {s.activities.length === 0 && <p className="px-4 py-3 text-sm text-slate-600">Nothing in this unit yet.</p>}
           <ul className="divide-y divide-slate-200">
+            {s.activities.some((a) => a.submitBy) && (
+              <li aria-hidden="true" className="flex gap-x-3 px-4 py-1.5 text-xs font-semibold text-slate-600 max-sm:hidden">
+                <span className="flex-1" />
+                <span className="w-40">Submitted</span>
+                <span className="w-32 text-right">Due</span>
+              </li>
+            )}
             {s.activities.map((a) => (
               <Row key={a.activityId} a={a} />
             ))}
@@ -87,14 +95,26 @@ function Row({ a }: { a: BoardActivity }) {
               </Link>
             </>
           )}
+          {a.toCheckIn && (
+            <>
+              {(facts || a.toGrade) && " · "}
+              <Link href={a.toCheckIn.href} className="font-semibold text-brand-700 underline underline-offset-2">
+                {a.toCheckIn.count} to check in
+              </Link>
+            </>
+          )}
         </span>
       </span>
-      {a.due && (
-        <span className="text-slate-600">
-          {a.closes ? "Closes" : "Due"} <LocalTime value={a.due.dueAt} dateOnly />
-          {a.due.varies && " (varies)"}
-        </span>
-      )}
+      <SubmitWord by={a.submitBy} heading="Submitted" className="w-40 text-slate-900 max-sm:hidden" />
+      <SubmitWord by={a.submitBy} whole className="text-slate-900 sm:hidden" />
+      <span className={`text-slate-600 sm:w-32 sm:text-right ${a.due ? "" : "max-sm:hidden"}`}>
+        {a.due && (
+          <>
+            {a.closes ? "Closes" : "Due"} <LocalTime value={a.due.dueAt} dateOnly />
+            {a.due.varies && " (varies)"}
+          </>
+        )}
+      </span>
     </li>
   );
 }

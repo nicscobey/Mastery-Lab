@@ -137,7 +137,7 @@ export function ChangeScores({
             )}
             <p className="text-sm text-slate-600">
               {kind === "fill"
-                ? "If a student hands it in later, their real score replaces this one once it’s graded. Work that’s waiting to be graded, or that a student has open, is left alone."
+                ? "If a student hands it in later, their real score replaces this one once it’s graded. Work that’s waiting to be graded, or that a student has open, is left alone. So are scores you typed."
                 : "Missing, excused and filled-in work isn’t curved. Curving again starts from the real scores."}
             </p>
             <div aria-live="polite">

@@ -15,6 +15,7 @@ import { StudentStrip } from "@/app/ui/observers/student-strip";
 import { PageTop } from "@/app/ui/page-top";
 import { PastClasses } from "@/app/ui/past-classes";
 import { AttendancePanel, ConductPanel } from "@/app/ui/record/panels";
+import { SubmitWord } from "@/app/ui/submit-by";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
 import { ToastProvider } from "@/app/ui/toast";
 import { getObservedGrades } from "@/lib/class-grade-data";
@@ -115,11 +116,14 @@ export async function ObservedStudentHome({ studentId }: { studentId: string }) 
             <>
               <HomePanel title="Coming up" order={5} testId="coming-up">
                 {soon.length > 0 ? (
+                  <>
+                  <SubmitHeading />
                   <RowList>
                     {soon.slice(0, HOME_MOST.coming).map((d) => (
                       <ComingRow key={`${d.kind}:${d.id}`} d={d} work={byId} studentId={studentId} />
                     ))}
                   </RowList>
+                  </>
                 ) : (
                   <EmptyLine>Nothing due this week.</EmptyLine>
                 )}
@@ -255,6 +259,13 @@ function ScoreRow({ s, studentId }: { s: NewScore; studentId: string }) {
   );
 }
 
+/** The heading over how each one is submitted. Each row says it itself to a screen reader. */
+export const SubmitHeading = () => (
+  <p className="border-b border-slate-200 px-4 py-1.5 text-right text-xs font-semibold text-slate-600" aria-hidden="true">
+    Submit
+  </p>
+);
+
 export function ComingRow({ d, work, studentId }: { d: FamilyDueItem; work: ReadonlyMap<string, ObservedWork>; studentId: string }) {
   const test = d.kind === "quiz" || d.kind === "test";
   return (
@@ -267,6 +278,7 @@ export function ComingRow({ d, work, studentId }: { d: FamilyDueItem; work: Read
         <p className="text-slate-600">{d.className}</p>
         <p className="text-slate-900">{progressWord(d, work)}</p>
       </div>
+      <SubmitWord by={d.submitBy} className="ml-auto max-w-28 shrink-0 text-right text-slate-900" />
     </li>
   );
 }

@@ -33,8 +33,9 @@ export async function startHandInPhone(assignmentId: string, me: string): Promis
 /** "Stop using the phone" (or the panel closed). */
 export async function stopHandInPhone(assignmentId: string, me: string): Promise<HandInResult> {
   await requireUser();
+  if (!isUuid(assignmentId)) return { ok: true };
   // Checks who is signed in before it stops the code.
-  if (!isUuid(assignmentId) || (await isSomeoneElses(me))) return { ok: true };
+  if (await isSomeoneElses(me)) return { error: SOMEONE_ELSE, retry: false, someoneElse: true };
   const supabase = await createClient();
   const { error } = await supabase.rpc("stop_hand_in_phone", { p_assignment_id: assignmentId });
   return error ? plainError(error) : { ok: true };

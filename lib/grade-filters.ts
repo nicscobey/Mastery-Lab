@@ -1,6 +1,6 @@
 import type { ClassGrades } from "@/lib/grades-data";
 import { anyLate, isMissing, type GradeCell } from "@/lib/grades";
-import { markOf, typedScore } from "@/lib/score-changes";
+import { markOf, scoredByHand, typedScore } from "@/lib/score-changes";
 import { cellGrade } from "@/lib/class-grade";
 import { isLesson } from "@/lib/lessons/kind";
 
@@ -115,6 +115,8 @@ export function hasStatus(cell: GradeCell | null, status: StatusFilter): boolean
     case "late":
       return anyLate(cell);
     case "to_grade":
+      // A paper waits only until its score is typed; with files, the grader's score is the one that's missing.
+      if (cell.kind === "handin" && cell.toGrade === false && scoredByHand(cell.change)) return false;
       return s === "score_pending" || s === "late_score_pending" || cell.toGrade === true;
     case "not_shared":
       return cell.unshared === true;

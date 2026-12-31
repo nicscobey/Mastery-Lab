@@ -12,7 +12,8 @@ because they change the same grade views.
 - **A preview first:** each student's score now and after, and "Changes 12
   students' scores". Nothing is saved until **Apply to 12 scores**.
 - **Undo** in the message right after, and later as "Undo curve" or "Undo
-  filled-in scores" in the item's menu.
+  filled-in scores" in the item's menu. Scores the teacher typed one by one in Grades
+  stay (`score_changes.by_hand`).
 - **One period or all of them:** what Grades is showing, and the preview says which.
 - **A closed semester doesn't change by itself.** The teacher uses "Ask to
   update", as with late work.
@@ -26,6 +27,8 @@ because they change the same grade views.
 - Type a score, in points or percent. It starts at 0.
 - **Who:** students who are missing it (chosen to start), or everyone with no
   score. Work waiting to be graded, or that a student has open, isn't empty.
+  Neither is a score the teacher typed for a student, a zero too. The database keeps it as
+  well, so Undo can't take away one typed after the fill.
 - **If a student hands it in later, their real score takes over** once it's
   graded, with any late policy (decided by Nic, Dec 22).
 

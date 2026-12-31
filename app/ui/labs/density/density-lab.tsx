@@ -232,7 +232,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
 
   // Saving (shell/use-attempt.ts): a student's attempt, as they go; Preview runs unsaved. As density was
   // built, ?dev=1 keeps saving on (its test hooks drive a saved attempt in e2e/36).
-  const saver = useAttempt({ saves: access.saves && !access.preview, events, atOnce: SAVE_AT_ONCE });
+  const saver = useAttempt({ me: access.me, saves: access.saves && !access.preview, events, atOnce: SAVE_AT_ONCE });
   const [savedRun, setSavedRun] = useState(false);
   const { syncRef, note: saveNote, status: syncStatus, connecting, scoring, handInError, setHandInError } = saver;
   const hands = useHandActions<DensityActionKind, Pick<DensityHandAction, "sample" | "from">>(ACTION_TIMES);
@@ -563,7 +563,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     saver.connect(saved, () => syncNow.current!);
   };
   const begin = (chosen: Mode, fresh: boolean) =>
-    saver.begin(() => startDensityAttempt(chosen, fresh, chosen === "guided" ? assignmentId : null, access.me), applySaved, () => startLocal(chosen));
+    saver.begin((me) => startDensityAttempt(chosen, fresh, chosen === "guided" ? assignmentId : null, me), applySaved, () => startLocal(chosen));
   const enterLab = async (chosen: Mode) => {
     const fresh = chosen !== mode || events.length === 0 || ended !== null;
     // Full screen first: the browser allows it only straight after the click.

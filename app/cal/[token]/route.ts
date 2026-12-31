@@ -3,6 +3,7 @@ import { type NextRequest } from "next/server";
 import { getLab, labPageHref } from "@/lib/labs/registry";
 import { studentHandInPath, studentTestPath, studentVideoPath } from "@/lib/paths";
 import { icalFeed, type FeedEvent } from "@/lib/student-home";
+import { submitByOf } from "@/lib/submit-by";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
 // A student's private calendar feed (docs/due-days-design.md §5.5):
@@ -20,6 +21,7 @@ type Row = {
   period: string | null;
   starts_at: string;
   ends_at: string | null;
+  submit_by?: string | null;
 };
 
 const notFound = () => new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
@@ -45,6 +47,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/cal/[token]"
     period: e.period,
     startsAt: e.starts_at,
     endsAt: e.ends_at,
+    submitBy: submitByOf(e.kind, e.submit_by),
     url:
       origin +
       (e.kind === "quiz" || e.kind === "test"

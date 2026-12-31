@@ -7,6 +7,7 @@ import { useInBrowser } from "@/app/ui/local-time";
 import { PopUp } from "@/app/ui/pop-up";
 import { FIRST_FILE_TYPES, fileTypesText, type FileType } from "@/lib/hand-in/settings";
 import { changeLine, textChange, type ChangeLine } from "@/lib/open-work";
+import { SUBMIT_WORDS, takesFiles, type SubmitChoice } from "@/lib/submit-by";
 import { createClient } from "@/lib/supabase/client";
 
 // A teacher pressed Save changes on something a student has open
@@ -56,7 +57,7 @@ export function ReadingUpdated({ kind, id, version }: { kind: "resource" | "syll
   );
 }
 
-type HandInParts = { html: string; points: number; rubric: { title: string; points: number }[]; /** Missing in what was seen before file types could be chosen. */ fileTypes?: FileType[] };
+type HandInParts = { html: string; points: number; rubric: { title: string; points: number }[]; /** Missing in what was seen before file types could be chosen. */ fileTypes?: FileType[]; /** Missing in what was seen before it could be on paper. */ submitBy?: SubmitChoice; submitNote?: string };
 
 /**
  * A hand-in the student is partway through: the page takes the new
@@ -141,11 +142,15 @@ function partsChanged(wasJson: string, nowJson: string): ChangeLine[] {
     const was = JSON.parse(wasJson) as HandInParts;
     const now = JSON.parse(nowJson) as HandInParts;
     const types = (p: HandInParts) => fileTypesText(p.fileTypes ?? FIRST_FILE_TYPES);
+    const how = (p: HandInParts) => SUBMIT_WORDS[p.submitBy ?? "online"];
+    const files = takesFiles(was.submitBy) && takesFiles(now.submitBy);
     const rows = (p: HandInParts) => p.rubric.map((r) => `${r.title}, ${r.points}`).join("; ");
     return [
       ...textChange("Instructions", was.html, now.html),
       ...(was.points !== now.points ? [changeLine("Points", String(was.points), String(now.points))] : []),
-      ...(types(was) !== types(now) ? [changeLine("File types", types(was), types(now))] : []),
+      ...(how(was) !== how(now) ? [changeLine("Way to submit it", how(was), how(now))] : []),
+      ...((was.submitNote ?? "") !== (now.submitNote ?? "") ? [changeLine("Place for the paper", was.submitNote || "Not said", now.submitNote || "Not said")] : []),
+      ...(files && types(was) !== types(now) ? [changeLine("File types", types(was), types(now))] : []),
       ...(rows(was) !== rows(now) ? [changeLine("Scoring", rows(was), rows(now))] : []),
     ];
   } catch {

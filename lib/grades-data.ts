@@ -16,7 +16,7 @@ import { closingOf, toSaved, type Closing, type SavedGrade } from "@/lib/semeste
 import { getSemesterState } from "@/lib/semester-close-data";
 import { countsIn, semesterOf, shownTerm, termsOf, toTerm, type Place, type Term } from "@/lib/semesters";
 import type { GradeMark, ScoreChange } from "@/lib/score-changes";
-import { cellChanged, cellGrade, classGrade, gradeText, realScore, termGrade, unitAverage, type ClassGrade, type GradeSetup } from "@/lib/class-grade";
+import { cellChanged, cellGrade, classGrade, gradeText, hasOwnScore, realScore, termGrade, unitAverage, type ClassGrade, type GradeSetup } from "@/lib/class-grade";
 import { applyFilters, hasStatus, oneList, readGradeFilters, sortRows, type GradeFilters } from "@/lib/grade-filters";
 import { itemGradeView, toCourseGradeView, toItemGradeView, type GradeView } from "@/lib/grade-view";
 import { getClassGradeSetup } from "@/lib/class-grade-data";
@@ -508,7 +508,7 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
     allRows(() =>
       supabase
         .from("score_changes")
-        .select("activity_id, student_id, kind, percent, allow_over, activities!inner(course_id)")
+        .select("activity_id, student_id, kind, percent, allow_over, by_hand, activities!inner(course_id)")
         .eq("activities.course_id", courseId)
         .order("activity_id")
         .order("student_id")
@@ -726,8 +726,8 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
     changeOf.set(key, change);
     return change;
   };
-  for (const r of (changesRes.data ?? []) as unknown as { activity_id: string; student_id: string; kind: "fill" | "curve" | "set"; percent: number; allow_over: boolean }[]) {
-    if (r.kind === "fill") changeAt(r).filled = Number(r.percent);
+  for (const r of (changesRes.data ?? []) as unknown as { activity_id: string; student_id: string; kind: "fill" | "curve" | "set"; percent: number; allow_over: boolean; by_hand: boolean }[]) {
+    if (r.kind === "fill") Object.assign(changeAt(r), { filled: Number(r.percent), byHand: r.by_hand });
     else if (r.kind === "set") changeAt(r).set = Number(r.percent);
     else changeAt(r).curve = { add: Number(r.percent), over: r.allow_over };
   }
@@ -865,10 +865,10 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
     c.toGradeIn = cells.find((x) => hasStatus(x, "to_grade"))?.periodId ?? null;
     c.notShared = hidden.length;
     c.notSharedIn = hidden[0]?.periodId ?? null;
-    c.anyScores = cells.some((x) => realScore(x) !== null);
+    c.anyScores = cells.some(hasOwnScore);
     if (c.kind === "test" || c.kind === "handin") {
       c.sharedIn = shown
-        .map((p) => ({ id: p.id, label: p.label, count: cells.filter((x) => x.periodId === p.id && x.status !== "excused" && !x.unshared && realScore(x) !== null).length }))
+        .map((p) => ({ id: p.id, label: p.label, count: cells.filter((x) => x.periodId === p.id && x.status !== "excused" && !x.unshared && hasOwnScore(x)).length }))
         .filter((p) => p.count > 0);
     }
     c.filled = cells.filter((x) => x.changed?.word === "Filled in").length;

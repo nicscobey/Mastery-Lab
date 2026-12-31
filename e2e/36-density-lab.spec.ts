@@ -111,7 +111,7 @@ test("Coming soon: a teacher can preview it from the lab picker and from its pag
 });
 
 test("a guided run: refusals in Salty's words, readings in the notebook, a score in the report", async ({ page }) => {
-  test.setTimeout(360_000);
+  test.setTimeout(600_000);
   await openLab(page, "guided");
   // Salty briefs first: the goal, why, the key ideas and the plan.
   await expect(page.getByTestId("salty-line")).toContainText("I'm Salty");

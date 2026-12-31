@@ -885,6 +885,7 @@ function AssignPlanner({
   const [dueAt, setDueAt] = useState<string | null>(canvasDue);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [done, setDone] = useState(false);
   const n = chosen.size;
   const picked = unassigned.filter((p) => chosen.has(p.id));
   const rows = unassigned.filter((p) => chosen.has(p.id)).map((p) => ({ label: p.label, opensAt, dueAt }));
@@ -895,6 +896,7 @@ function AssignPlanner({
       setError("The due time has to be after it opens.");
       return;
     }
+    setDone(false);
     setError(null);
     startTransition(async () => {
       const r = await assignVideo(
@@ -904,6 +906,7 @@ function AssignPlanner({
       );
       if (r.error) setError(r.error);
       if (r.assigned) {
+        setDone(true);
         assigned(r.message ?? `Assigned to ${r.assigned} ${r.assigned === 1 ? "period" : "periods"}`, r.assignedIds ?? []);
       }
     });
@@ -967,6 +970,7 @@ function AssignPlanner({
           blocked={n === 0 ? "Choose at least one period." : (picked.map((p) => who.problem(p.id, { opensAt, dueAt }, now)).find(Boolean) ?? null)}
           students={who.count(picked.map((p) => p.id))}
           busy={pending}
+          done={done}
           onAssign={submit}
           where={{ courseId, kind: "video", itemId: videoId }}
           testId="video-assign-submit"

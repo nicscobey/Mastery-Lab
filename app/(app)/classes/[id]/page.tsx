@@ -25,6 +25,9 @@ import { ToastProvider } from "@/app/ui/toast";
 import { periodsLabel, proficientLabel, shortPeriod } from "@/lib/class-units";
 import { getLab } from "@/lib/labs/registry";
 import { KindTag } from "@/app/ui/kind-tag";
+import { SubmitWord } from "@/app/ui/submit-by";
+import { submitByOf } from "@/lib/submit-by";
+import { getSubmitWays } from "@/lib/submit-ways-data";
 import { getWatchList } from "@/lib/dashboard";
 import { getMyOverview } from "@/lib/class-overview-data";
 import { getCoursePeriodRace } from "@/lib/game-data";
@@ -106,7 +109,7 @@ async function Dashboard({ teacherId, canEdit, courseId, periodId }: { teacherId
   const current = content.units.find((u) => u.id === content.course.currentUnitId) ?? null;
   const skillsRead = current ? getUnitSkills(teacherId, courseId, current.id) : Promise.resolve([]);
 
-  const [currentSkills, watch, flags, proficiency, race, semesters, toGrade, pinned] = await Promise.all([
+  const [currentSkills, watch, flags, proficiency, race, semesters, toGrade, pinned, ways] = await Promise.all([
     skillsRead,
     // The flag across classes shows on Students and Home, not here.
     getWatchList(teacherId, { periodIds: [...inView], speed: false }),
@@ -116,6 +119,7 @@ async function Dashboard({ teacherId, canEdit, courseId, periodId }: { teacherId
     getSemesterState(courseId),
     getWorkToGrade(),
     getPinnedResources(courseId),
+    getSubmitWays(),
   ]);
   const ended = (semesters?.terms ?? []).filter((t) => t.ended && !t.readyAt);
   // Watch flags first (the most recent first), then missing work and inactive students.
@@ -344,8 +348,9 @@ async function Dashboard({ teacherId, canEdit, courseId, periodId }: { teacherId
                       <KindTag kind={"lesson" in rest ? "lesson" : kind} testKind={"testKind" in rest ? rest.testKind : undefined} />
                       <span className="truncate font-medium text-slate-900">{title}</span>
                     </span>
-                    <span className="shrink-0 text-slate-500">
+                    <span className="shrink-0 text-right text-slate-500">
                       {periods} · <LocalTime value={soonest} dateOnly />
+                      <SubmitWord by={submitByOf(kind, ways.get(key))} whole className="block text-slate-700" />
                     </span>
                   </Link>
                 </li>

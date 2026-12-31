@@ -11,10 +11,10 @@
 // Every spec file falls in exactly one lane (run.mjs checks, and stops if a
 // new file fits none: add its prefix to a lane). The lanes are balanced by how
 // long each file took in a full run (Dec 23, 2026), counting .both specs twice
-// (Chromium and WebKit). A cloud computer stops a lane at 45 minutes, so keep
+// (Chromium and WebKit). A lane's tests are stopped at 45 minutes in the cloud, so keep
 // them even: before adding a long spec, pick the shortest lane.
 //
-// Nine lanes. The 3D lab specs share one lane ("labs"): each draws the lab
+// Ten lanes. The 3D lab specs share one lane ("labs"): each draws the lab
 // in software (no graphics card in the test browser), which takes several
 // processor cores, so two at once slowed everything (load over 100 on this
 // 8-core Mac). The other lanes are pages and forms, which are light. Each
@@ -24,10 +24,11 @@ const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => Stri
 export const LANES = [
   { name: 'a', prefixes: [...range(0, 14), '32', '62', '67', '74', '78', '79', '84', '96', '98', '99'] },
   { name: 'b', prefixes: [...range(15, 22), '52', '53', '54', '56', '65', '66', '70', '72', '73', '75', '77', '80', '86', '94'] },
-  { name: 'c', prefixes: [...range(23, 29), '31', '44', '45', '46', '47', '48', '49', '50', '51', '57', '58', '59', '60', '61', '63', '64', '68', '69', '71', '76', '82'] },
+  { name: 'c', prefixes: [...range(23, 29), '31', '44', '45', '46', '47', '48', '49', '50', '51', '57', '58', '59', '60', '61', '63', '64', '68', '69', '71', '76'] },
   { name: 'd', prefixes: ['81', '90', '91', '92', '93', '95'] },
   { name: 'e', prefixes: ['87', '88', '89'] },
   // 17 of lane b's 42 minutes in the cloud (Dec 26, 2026).
+  // 82-shared-start came from here: 11 of this lane's 42 minutes (Dec 30, 2026).
   { name: 'f', prefixes: ['85'] },
   // The library and notes made here, from lane a, which took 37 of its 45 minutes
   // before the notes came (Dec 28, 2026).
@@ -37,6 +38,8 @@ export const LANES = [
   // waits a lot, about 9 minutes in each browser: it came from lane g, which ran out of its
   // 45 minutes when the notes tests grew (Dec 30, 2026).
   { name: 'h', prefixes: ['83'] },
+  // Half of lane c, which took 44 of its 45 minutes once 82-shared-start was in it (Dec 30, 2026).
+  { name: 'i', prefixes: ['82'] },
   { name: 'labs', prefixes: ['30', '33', '34', '35', '36', '37', '38', '39', '40'] },
 ];
 

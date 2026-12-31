@@ -1,5 +1,6 @@
 "use client";
 
+import { useWhosePage } from "@/app/ui/kept-page";
 import { useEffect, useRef, useState } from "react";
 import { useWho } from "@/app/ui/use-who";
 import type { AttemptError, HandIn } from "@/lib/labs/core/attempt-server";
@@ -17,7 +18,8 @@ import { isSignedOut } from "./signed-out";
  * types saves at once (the moments a student would hate to repeat), any
  * other within 10 seconds.
  */
-export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: readonly { type: string }[]; atOnce: ReadonlySet<string> }) {
+export function useAttempt({ saves, me, events, atOnce }: { saves: boolean; /** Whose page this is. */ me: string | null; events: readonly { type: string }[]; atOnce: ReadonlySet<string> }) {
+  const whose = useWhosePage(me);
   const syncRef = useRef<AttemptSync | null>(null);
   const [note, setNote] = useState<SaveNoteKind>(saves ? null : "preview");
   const [status, setStatus] = useState<SyncStatus>("saved");
@@ -74,13 +76,13 @@ export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: 
    * or, if it can't be (not a student, no server), run unsaved with `onLocal`.
    * Refused by the check of who is signed in: neither, and LabSignIn says so.
    */
-  const begin = async <Saved>(request: () => Promise<{ attempt: Saved } | AttemptError>, onSaved: (attempt: Saved) => void, onLocal: () => void) => {
+  const begin = async <Saved>(request: (/** Whose page this is, for the check of who is signed in. */ me: string | null) => Promise<{ attempt: Saved } | AttemptError>, onSaved: (attempt: Saved) => void, onLocal: () => void) => {
     setConnecting(true);
     syncRef.current?.stop();
     syncRef.current = null;
     const failed: AttemptError = { error: "unavailable" };
     // Signed out, an action can come back with nothing at all.
-    const r = (await request().catch(() => failed)) ?? failed;
+    const r = (await request(whose).catch(() => failed)) ?? failed;
     if ("error" in r) {
       if (r.error === "someone_else") {
         setNotMine({

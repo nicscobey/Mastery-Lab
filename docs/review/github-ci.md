@@ -115,3 +115,14 @@ Nothing to push: no migrations.
 - **A canceled run isn't a failure.** "Browser suite (all lanes)" no longer runs
   when the whole run is canceled, for example by a newer push. When a lane fails or
   runs out of time, it still runs and fails.
+
+## Changed Dec 30, 2026
+
+- **A slow download no longer uses up the tests' time.** A lane's 45 minutes counted
+  everything, and twice in one day GitHub's computer spent 14 and 25 of them installing
+  the test browsers, so the lane was stopped with no test failing. The tests now have
+  45 minutes of their own, the install has up to 40, and a whole lane up to 100. A
+  usual run takes as long as before. Lanes still have to stay under 45, so keep them even.
+- **Lane i.** Lane c had grown to 44 of its 45 minutes. Its `82-` files, about half of
+  that, have a lane of their own. Each makes its own class, so none needs the files
+  that ran before it in lane c. Every test still runs.

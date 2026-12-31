@@ -2,7 +2,7 @@
 // `courses` row): docs/navigation-redesign-tech.md §3 and
 // docs/redesign-phase-3-plan.md. Students keep /assignments/[id].
 
-import { filtersQuery, type GradeFilters } from "@/lib/grade-filters";
+import { filtersQuery, NO_FILTERS, type GradeFilters } from "@/lib/grade-filters";
 
 /** "Chemistry · Period 3", or just the name. */
 export const classLabel = (name: string, section: string | null) => (section ? `${name} · ${section}` : name);
@@ -140,6 +140,8 @@ export const studentNotesPath = (noteId: string, show?: "finished" | null) => wi
 /** Notes made here, on paper: the handout, the answer key, or (for a teacher) the slides. */
 export const printNotesPath = (noteId: string, part: "student" | "finished" | "slides") => `/print/notes/${noteId}?part=${part}`;
 // Hand-ins (a `hand_ins` row, placed in a class as an activity: docs/hand-in-grader-calendar-design.md).
+/** Where the teacher checks in papers (docs/how-submitted-design.md). */
+export const checkInPath = (courseId: string, handInId: string, assignmentId?: string) => `/classes/${courseId}/hand-ins/${handInId}/check-in${assignmentId ? `?period=${assignmentId}` : ""}`;
 export const handInPath = (courseId: string, handInId: string, tab?: "instructions" | "settings" | "periods" | "results") =>
   withQuery(`/classes/${courseId}/hand-ins/${handInId}`, { tab });
 /** The student's page for a hand-in in their period (a `hand_in_assignments` row). */
@@ -216,10 +218,17 @@ export const familyReadPath = (studentId: string, courseId: string, kind: "resou
   `${familyClassPath(studentId, courseId)}/read/${kind}/${itemId}`;
 
 /** Grading one item: every period with work waiting, at once. */
-export function gradeItemPath(i: { key: string; courseId: string; assessmentId: string | null; handInId: string | null; labId: string | null; periods: { id: string }[] }): string {
+export function gradeItemPath(i: { key: string; courseId: string; assessmentId: string | null; handInId: string | null; labId: string | null; periods: { id: string; waiting: number; papers: number }[] }): string {
   if (i.labId) return labProofsPath(i.courseId, i.key);
-  const period = i.periods.length > 1 ? ALL_PERIODS : i.periods[0].id;
+  const files = i.periods.filter((p) => p.waiting > p.papers);
+  const period = files.length > 1 ? ALL_PERIODS : (files[0] ?? i.periods[0]).id;
   return i.assessmentId ? testGradePath(i.courseId, i.assessmentId, period) : graderPath(i.courseId, i.handInId!, period);
+}
+
+/** Papers have no file to open: their scores are typed in Grades, which shows just the ones waiting. */
+export function typeScoresPath(i: { key: string; courseId: string; periods: { id: string; papers: number }[] }): string {
+  const papers = i.periods.filter((p) => p.papers > 0);
+  return classGradesPath(i.courseId, { unit: "all", period: papers.length === 1 ? papers[0].id : null, filters: { ...NO_FILTERS, items: [i.key], status: ["to_grade"] } });
 }
 
 // The school office's page (docs/observers-design.md).

@@ -129,12 +129,29 @@ test.describe("student", () => {
     await expect(main.getByTestId("start-test")).toBeVisible();
   });
 
-  test("another attempt the teacher gave them is on Home until it's taken; one everyone may take isn't", async ({ page }) => {
+  test("another attempt the teacher gave them is on Home and in the class until it's taken; one everyone may take isn't", async ({ page }) => {
     const periods = [{ classId: p2.id, opensMinutes: -120, dueMinutes: 24 * 60, release: "on_submit" }];
     const work = [{ period: 0, studentId: seed.studentId, submit: true }];
     const given = make("Given again quiz", { periods, work }).assignments[0];
     const everyone = make("Everyone twice quiz", { attempts: { allowed: 2 }, periods, work }).assignments[0];
+    make("Over already quiz", { periods: [{ classId: p2.id, opensMinutes: -180, dueMinutes: -120, lockMinutes: -60, release: "on_submit" }], work });
     const row = (id: string) => page.locator(`[data-testid="home-test"][data-test-id="${id}"]`);
+    // The class page: how much of the quiz's unit is done, its row, and Up next.
+    const unit = (title: string) => page.getByTestId("student-unit").filter({ hasText: `${title} unit` });
+    const inUnit = unit("Given again quiz").getByTestId("student-assignment");
+    const next = page.getByTestId("up-next").getByRole("listitem").filter({ hasText: "Given again quiz" });
+    const classPage = async (done: string, upNext: boolean) => {
+      // Overview, then Unit work: each has Up next.
+      for (const path of ["", "/work"]) {
+        await page.goto(`/classes/${chem.id}${path}`);
+        await expect(page.getByTestId("up-next")).toBeVisible();
+        await expect(next).toHaveCount(upNext ? 1 : 0);
+        if (upNext) await expect(next.getByRole("link", { name: "Start attempt 2" })).toBeVisible();
+      }
+      await expect(unit("Given again quiz").locator("summary")).toContainText(done);
+      await expect(unit("Everyone twice quiz").locator("summary")).toContainText("All 1 done");
+    };
+    await classPage("All 1 done", false);
     // Handed in: neither is work to do.
     await page.goto("/");
     await closeTour(page);
@@ -149,8 +166,17 @@ test.describe("student", () => {
     await page.goto("/my-work");
     await expect(row(given)).toContainText("attempt 2 · opens");
     await expect(row(given).getByRole("link", { name: /^Start/ })).toHaveCount(0);
+    await classPage("0 of 1 done", false);
+    await expect(inUnit).toContainText("Attempt 2 opens");
+    // Handed in, "closes" until it has.
+    await expect(inUnit).toContainText("closes ");
+    await expect(unit("Everyone twice quiz").getByTestId("student-assignment")).toContainText("closes ");
+    await expect(unit("Over already quiz").getByTestId("student-assignment")).toContainText("closed ");
 
-    // Open now.
+    // Open now, and closing before the rest of the work is due: first in Up next.
+    await give(at(-1), at(0.02));
+    await classPage("0 of 1 done", true);
+    await expect(next).toContainText("You can take it again");
     await give(at(-1), at(1));
     await page.goto("/");
     const open = page.getByTestId("home-tests").locator(`[data-test-id="${given}"]`);
@@ -169,5 +195,6 @@ test.describe("student", () => {
     await page.goto("/");
     await expect(page.getByTestId("homework")).toBeVisible();
     await expect(row(given)).toHaveCount(0);
+    await classPage("All 1 done", false);
   });
 });

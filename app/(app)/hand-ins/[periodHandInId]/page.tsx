@@ -1,3 +1,4 @@
+import { KeptPage } from "@/app/ui/kept-page";
 import { ItemStrip } from "@/app/ui/class-strip-for";
 import { ClassStripPlace } from "@/app/ui/class-strip";
 import { isLateClosed } from "@/lib/semester-close-data";
@@ -9,6 +10,7 @@ import { StudentHandIn } from "@/app/ui/hand-in/student-hand-in";
 import { ItemSteps, UnitBackLink, endedClassOf } from "@/app/ui/student-item-steps";
 import { requireUser } from "@/lib/auth";
 import { handInPath } from "@/lib/paths";
+import { getMyPaperScore } from "@/lib/class-grade-data";
 import { getReadingVersion } from "@/lib/reading-version";
 import { getMyHandIn, teacherHandInFor } from "@/lib/student-hand-ins";
 
@@ -44,12 +46,18 @@ async function HandIn({ periodHandInId }: { periodHandInId: string }) {
     }
     notFound();
   }
-  const [lateClosed, ended] = await Promise.all([isLateClosed(periodHandInId), endedClassOf({ kind: "handin", id: periodHandInId })]);
+  const [lateClosed, ended, paperScore] = await Promise.all([
+    isLateClosed(periodHandInId),
+    endedClassOf({ kind: "handin", id: periodHandInId }),
+    handIn.submitBy === "online" || handIn.excused ? null : getMyPaperScore(handIn.courseId, periodHandInId),
+  ]);
   return (
     <div className="space-y-4">
-      <StudentHandIn
-        back={<UnitBackLink here={{ kind: "handin", id: periodHandInId }} />}
-        handIn={handIn} studentId={user.id} version={version} now={new Date().getTime()} lateClosed={lateClosed || ended !== null} ended={ended} />
+      <KeptPage me={user.id}>
+        <StudentHandIn
+          back={<UnitBackLink here={{ kind: "handin", id: periodHandInId }} />}
+          handIn={handIn} paperScore={paperScore} studentId={user.id} version={version} now={new Date().getTime()} lateClosed={lateClosed || ended !== null} ended={ended} />
+      </KeptPage>
       <ItemSteps here={{ kind: "handin", id: periodHandInId }} />
     </div>
   );

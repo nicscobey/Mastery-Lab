@@ -151,6 +151,21 @@ test('counts of what is left, for the teacher and the admin; the admin gets no s
   assert.deepEqual(await left(), [0, 1]);
   await s.as(x.t, 'select public.release_hand_in_results($1)', [work.id]);
   assert.deepEqual(await left(), [0, 0]);
+  // A paper the teacher has, with no score yet, is left to grade too.
+  const { id: notes } = await one(x.t, "select public.new_hand_in($1, null, null, 'Reading notes') as id", [x.courseId]);
+  await s.owner("update public.hand_ins set submit_by = 'paper' where id = $1", [notes]);
+  const { id: paper } = await one(x.t, 'select public.assign_hand_in($1, $2, $3, $4) as id', [notes, x.p.id, at(-15), at(-5)]);
+  assert.deepEqual(await left(), [0, 0]);
+  await s.as(x.t, 'select public.check_in_papers($1, $2::jsonb)', [paper, JSON.stringify([{ student_id: x.a, got: true }])]);
+  assert.deepEqual(await left(), [1, 0]);
+  const [{ id: act }] = await s.owner('select id from public.activities where hand_in_id = $1', [notes]);
+  await s.as(x.t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: act, student_id: x.a, fill: 70 }])]);
+  assert.deepEqual(await left(), [0, 0]);
+  // Typed, and not shown to students yet.
+  await s.as(x.t, "select public.save_hand_in_results_release($1, 'manual')", [notes]);
+  assert.deepEqual(await left(), [0, 1]);
+  await s.as(x.t, 'select public.release_hand_in_results($1)', [paper]);
+  assert.deepEqual(await left(), [0, 0]);
   const p = await page();
   assert.ok(!JSON.stringify(p).includes(x.a));
   assert.ok(p.classes.every((c) => c.term === 1), 'Semester 2 is not over');

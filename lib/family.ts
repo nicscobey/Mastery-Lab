@@ -2,6 +2,8 @@ import { io } from "next/cache";
 import { cache } from "react";
 import { inUse } from "@/lib/student-pages-data";
 import { getLab } from "@/lib/labs/registry";
+import { submitByOf } from "@/lib/submit-by";
+import { getSubmitWays } from "@/lib/submit-ways-data";
 import { createClient } from "@/lib/supabase/server";
 import type { FamilyClass, FamilyDueItem, FamilySkill, FamilyStudentView, LinkedStudent, MyFamily, StudentObservers } from "@/lib/family-view";
 import type { ObservedWork } from "@/lib/observer-home";
@@ -49,7 +51,7 @@ export const getObservedYears = cache(async (studentId: string): Promise<Record<
 export const getFamilyStudent = cache(async (studentId: string): Promise<FamilyStudentView | null> => {
   await io();
   const supabase = await createClient();
-  const [{ data, error }, years] = await Promise.all([supabase.rpc("parent_student_view", { p_student_id: studentId }), getObservedYears(studentId)]);
+  const [{ data, error }, years, ways] = await Promise.all([supabase.rpc("parent_student_view", { p_student_id: studentId }), getObservedYears(studentId), getSubmitWays()]);
   if (error) throw new Error(error.message);
   if (!data) return null;
   const v = data as {
@@ -75,6 +77,7 @@ export const getFamilyStudent = cache(async (studentId: string): Promise<FamilyS
       at: e.starts_at,
       endsAt: e.ends_at,
       excused: e.excused === true,
+      submitBy: submitByOf(e.kind, ways.get(e.id)),
     })),
     skills: v.skills.filter((x) => now(x.course_id)).map((x) => ({ courseId: x.course_id, skill: x.skill, status: x.status })),
   };

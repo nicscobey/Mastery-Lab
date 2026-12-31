@@ -15,6 +15,7 @@ import { AssignedWho, NeverSeeIt, useWhoPlan, WhoTable } from "@/app/ui/who";
 import { ChoiceField, instructionsSpec, NotDefault, Row } from "@/app/ui/assessment-settings";
 import { BuilderShell } from "@/app/ui/builder-shell";
 import { WhoHandsIn } from "@/app/ui/hand-in/who-hands-in";
+import { SubmitByField } from "@/app/ui/hand-in/submit-by-field";
 import { FileTypesField } from "@/app/ui/hand-in/file-types-field";
 import { holdFor, plainSpec, settingSpec, useHold, useOpenWork, useSettled } from "@/app/ui/open-work";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -36,7 +37,8 @@ import { num } from "@/lib/grader";
 import { DOWNLOAD_FAILED, periodZip, safeFileName, saveFile } from "@/lib/hand-in/download";
 import { periodZipDataAction } from "@/lib/grader-actions";
 import { rubricTotal, type RubricUse } from "@/lib/rubric";
-import { graderPath } from "@/lib/paths";
+import { checkInPath, classGradesPath, graderPath } from "@/lib/paths";
+import { SUBMIT_LABELS, takesFiles, takesPaper, type SubmitChoice } from "@/lib/submit-by";
 import {
   fileTypesText,
   HAND_IN_TAB_LABELS,
@@ -109,19 +111,21 @@ export function HandInBuilder({
   const [points, setPoints] = useState(holds.rubric.edit && holds.rubric.start?.sets_score ? rubricTotal(holds.rubric.start.rubric) : holds.points.start);
   const [sharpness, setSharpness] = useState<SharpnessChoice>(holds.sharpness.start);
   const [fileTypes, setFileTypes] = useState<FileType[]>(holds.fileTypes.start);
+  const [submitBy, setSubmitBy] = useState<SubmitChoice>(holds.submitBy.start);
   const [categoryId, setCategoryId] = useState(savedCategoryId);
   const needsCategory = categories.length > 0 && categoryId === null;
   const category = { courseId, activityId, categories, value: categoryId, onSaved: setCategoryId };
   const assigned = periods.length;
   const live = periods.filter((p) => !p.archived);
-  const handedIn = students.filter((s) => s.version !== null).length;
+  const online = students.filter((s) => s.version !== null).length;
+  const handedIn = students.filter(isIn).length;
   const statuses: Record<HandInTab, TabStatus> = {
     instructions: instructionsHasContent(handIn.instructionsHtml) ? { tone: "done", text: "Written" } : { tone: "todo", text: "No instructions yet" },
     settings: needsCategory
       ? { tone: "todo", text: "Pick a grade category" }
-      : { tone: "done", text: settingsSummary(points, rubric?.rubric.rows.length ?? 0, sharpness, handIn.classSharpness, fileTypes) },
+      : { tone: "done", text: settingsSummary(points, rubric?.rubric.rows.length ?? 0, sharpness, handIn.classSharpness, fileTypes, submitBy) },
     periods: assigned === 0 ? { tone: "todo", text: "Not assigned yet" } : { tone: "done", text: handInStatusTag(live.length) },
-    results: assigned === 0 ? { tone: "todo", text: "Opens once assigned" } : { tone: "done", text: `${handedIn} of ${students.length} handed in` },
+    results: assigned === 0 ? { tone: "todo", text: "Opens once assigned" } : { tone: "done", text: handIn.submitBy === "class" ? `${students.filter((s) => s.score !== null).length} of ${students.length} scored` : `${handedIn} of ${students.length} ${handIn.submitBy === "paper" ? "checked in" : "handed in"}` },
   };
   return (
     <BuilderShell
@@ -157,10 +161,12 @@ export function HandInBuilder({
             setSharpness={setSharpness}
             fileTypes={fileTypes}
             setFileTypes={setFileTypes}
+            submitBy={submitBy}
+            setSubmitBy={setSubmitBy}
             holds={holds}
             category={category}
-            graded={students.filter((s) => s.graded).length}
-            handedIn={handedIn}
+            graded={students.filter((s) => s.graded && s.version !== null).length}
+            handedIn={online}
           />
         ),
         periods: (
@@ -229,6 +235,8 @@ function SettingsPanel({
   setSharpness,
   fileTypes,
   setFileTypes,
+  submitBy,
+  setSubmitBy,
   holds,
   category,
   graded,
@@ -248,6 +256,8 @@ function SettingsPanel({
   setSharpness: (v: SharpnessChoice) => void;
   fileTypes: FileType[];
   setFileTypes: (v: FileType[]) => void;
+  submitBy: SubmitChoice;
+  setSubmitBy: (v: SubmitChoice) => void;
   holds: ReturnType<typeof handInHolds>;
   category: Category;
 }) {
@@ -273,6 +283,7 @@ function SettingsPanel({
 
   return (
     <div className="divide-y divide-slate-100">
+      <SubmitByField courseId={courseId} handIn={handIn} value={submitBy} onChange={setSubmitBy} hold={holds.submitBy} noteHold={holds.submitNote} handedIn={handedIn} disabled={disabled} />
       <Row
         label="Points"
         htmlFor={pointsId}
@@ -331,7 +342,7 @@ function SettingsPanel({
           }
         }}
       />
-      <FileTypesField
+      {takesFiles(submitBy) && <FileTypesField
         hint={`New hand-ins in this class start with: ${fileTypesText(handIn.classFileTypes)}.`}
         value={fileTypes}
         save={(v) => saveHandIn(courseId, handIn.id, { file_types: v })}
@@ -340,8 +351,8 @@ function SettingsPanel({
         disabled={disabled}
         tag={sameFileTypes(fileTypes, handIn.classFileTypes) ? null : <NotDefault />}
         testId="hand-in-file-types"
-      />
-      {fileTypes.includes("photo") && (
+      />}
+      {takesFiles(submitBy) && fileTypes.includes("photo") && (
       <ChoiceField<SharpnessChoice>
         legend="Photo check"
         hint={sharpness === "class" ? SHARPNESS_HINTS[handIn.classSharpness] : SHARPNESS_HINTS[sharpness]}
@@ -391,6 +402,8 @@ function handInHolds(work: ReturnType<typeof useOpenWork>, handIn: TeacherHandIn
       settingSpec<SharpnessChoice>("photo_sharpness", "Photo check", handIn.sharpness, (v) => (v === "class" ? "Class setting" : SHARPNESS_LABELS[v])),
     ),
     fileTypes: holdFor(work, settingSpec<FileType[]>("file_types", "What students can hand in", handIn.fileTypes, fileTypesText)),
+    submitBy: holdFor(work, settingSpec<SubmitChoice>("submit_by", "How students submit it", handIn.submitBy, (v) => SUBMIT_LABELS[v])),
+    submitNote: holdFor(work, settingSpec<string>("submit_note", "Where they put it", handIn.submitNote, (v) => v || "Not said")),
     groups: holdFor(
       work,
       settingSpec<string | null>("group_set_id", "Who hands it in", handIn.groupSetId, (v) => (v === null ? "Each student" : `One for each group (${handIn.groupSets.find((s) => s.id === v)?.name ?? "groups"})`)),
@@ -573,6 +586,7 @@ function AssignPlanner({
   const [closesAt, setClosesAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [done, setDone] = useState(false);
   const n = chosen.size;
   const picked = unassigned.filter((p) => chosen.has(p.id));
   const rows = unassigned.filter((p) => chosen.has(p.id)).map((p) => ({ label: p.label, opensAt, dueAt }));
@@ -584,6 +598,7 @@ function AssignPlanner({
       setError(problem);
       return;
     }
+    setDone(false);
     setError(null);
     startTransition(async () => {
       const r = await assignHandIn(
@@ -593,6 +608,7 @@ function AssignPlanner({
       );
       if (r.error) setError(r.error);
       if (r.assigned) {
+        setDone(true);
         assigned(r.message ?? `Assigned to ${r.assigned} ${r.assigned === 1 ? "period" : "periods"}`, r.assignedIds ?? []);
       }
     });
@@ -660,6 +676,7 @@ function AssignPlanner({
           blocked={n === 0 ? "Choose at least one period." : (picked.map((p) => who.problem(p.id, { opensAt, dueAt }, now)).find(Boolean) ?? null)}
           students={who.count(picked.map((p) => p.id))}
           busy={pending}
+          done={done}
           onAssign={submit}
           where={{ courseId, kind: "handin", itemId: handInId }}
           testId="hand-in-assign-submit"
@@ -733,6 +750,11 @@ const STATUS_TEXT: Record<HandInStudentRow["status"], string> = {
   excused: "Excused",
 };
 
+/** Something came in: handed in online, or the paper is checked in. */
+const isIn = (s: HandInStudentRow) => s.version !== null || s.paper === "in";
+const statusWords = (s: HandInStudentRow, by: SubmitChoice) =>
+  s.version === null && by === "class" && s.status !== "excused" ? "Done in class" : s.version === null && s.paper === "in" ? "Checked in" : s.status === "not_yet" && by === "paper" ? "Not checked in" : STATUS_TEXT[s.status];
+
 export function ResultsPanel({
   courseId,
   activityId,
@@ -757,10 +779,16 @@ export function ResultsPanel({
   const shown = period === "all" ? students : students.filter((s) => s.periodId === period);
   // Excused students are out of the counts.
   const counted = shown.filter((s) => s.status !== "excused");
-  const handedIn = counted.filter((s) => s.version !== null).length;
-  const toGrade = counted.filter((s) => s.version !== null && (!s.graded || s.toGrade)).length;
+  const handedIn = counted.filter(isIn).length;
+  const toGrade = counted.filter((s) => isIn(s) && (!s.graded || s.toGrade)).length;
+  const papers = takesPaper(handIn.submitBy);
+  const inClass = handIn.submitBy === "class";
+  const scored = counted.filter((s) => s.score !== null).length;
+  const anyIn = inClass ? scored > 0 || toGrade > 0 : handedIn > 0;
   const manual = (handIn.resultsRelease === "class" ? handIn.classRelease : handIn.resultsRelease) === "manual";
   const gradable = periods.filter((p) => (period === "all" || p.periodId === period) && students.some((s) => s.periodId === p.periodId && s.version !== null));
+  // Scores typed for papers wait to be shown as graded files do.
+  const sharing = periods.filter((p) => gradable.includes(p) || ((period === "all" || p.periodId === period) && handIn.submitBy !== "online" && students.some((s) => s.periodId === p.periodId && s.score !== null)));
   return (
     <div className="space-y-3" data-testid="hand-in-results">
       <div className="flex flex-wrap items-center gap-3">
@@ -778,11 +806,24 @@ export function ResultsPanel({
           </label>
         )}
         <p className="text-sm text-slate-700" role="status" data-testid="hand-in-results-count">
-          {handedIn} of {counted.length} handed in{handedIn === 0 ? "" : " · "}
-          {handedIn === 0 ? "" : toGrade === 0 ? "all graded" : `${toGrade} to grade`}
+          {inClass && !anyIn ? "Done in class, so there’s nothing to hand in." : inClass ? `${scored} of ${counted.length} scored` : `${handedIn} of ${counted.length} ${handIn.submitBy === "paper" ? "checked in" : "handed in"}`}
+          {!anyIn || (inClass && toGrade === 0) ? "" : " · "}
+          {!anyIn || (inClass && toGrade === 0) ? "" : toGrade === 0 ? "all graded" : `${toGrade} to grade`}
         </p>
       </div>
-      {gradable.length > 0 && (
+      {(papers || inClass) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {papers && (
+            <a href={checkInPath(courseId, handIn.id, period === "all" ? undefined : periods.find((p) => p.periodId === period)?.id)} className={primaryButtonClass} data-testid="check-in-papers">
+              Check in papers
+            </a>
+          )}
+          <a href={classGradesPath(courseId, { period: period === "all" ? null : period })} className={secondaryButtonClass} data-testid="type-scores">
+            Type scores in Grades
+          </a>
+        </div>
+      )}
+      {sharing.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           {gradable.map((p) => (
             <a key={p.periodId} href={graderPath(courseId, handIn.id, p.periodId)} className={primaryButtonClass} data-testid="hand-in-grade">
@@ -792,7 +833,7 @@ export function ResultsPanel({
           {gradable.map((p) => (
             <DownloadAll key={`z-${p.periodId}`} handIn={handIn} period={p} many={periods.length > 1} />
           ))}
-          {canEdit && gradable
+          {canEdit && sharing
             .filter((p) => manual || p.resultsHidden)
             .map((p) =>
               p.resultsReleasedAt ? (
@@ -857,7 +898,7 @@ export function ResultsPanel({
                 </th>
                 {periods.length > 1 && <td className="px-3 py-2 whitespace-nowrap">{labelFor.get(s.periodId)}</td>}
                 <td className={`px-3 py-2 whitespace-nowrap ${s.status === "missing" ? "font-medium text-red-700" : s.status === "late" ? "text-amber-800" : ""}`}>
-                  {STATUS_TEXT[s.status]}
+                  {statusWords(s, handIn.submitBy)}
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap">{s.handedInAt ? <LocalTime value={s.handedInAt} /> : "—"}</td>
                 <td className="px-3 py-2">{s.pageCount ?? "—"}</td>
@@ -866,7 +907,7 @@ export function ResultsPanel({
                   <StudentDue courseId={courseId} row={s} />
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap tabular-nums" data-testid="hand-in-score">
-                  {s.version === null || (s.status === "excused" && s.score === null) ? (
+                  {(!isIn(s) && s.score === null) || (s.status === "excused" && s.score === null) ? (
                     "—"
                   ) : s.score === null ? (
                     <span className="text-slate-600">{s.graded ? "Feedback given" : "To grade"}</span>

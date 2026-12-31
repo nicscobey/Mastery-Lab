@@ -601,7 +601,7 @@ export function Grader({
   const otherMarks = marks.filter((m) => m.kind !== "comment");
 
   return (
-    <div className="flex h-[calc(100dvh-4rem)] min-h-[600px] flex-col" data-testid="grader" data-first-page-ms={timing.first ?? ""} data-switch-ms={timing.switch ?? ""}>
+    <div className="flex h-[calc(100dvh-4rem)] min-h-[600px] flex-col lg:h-dvh" data-testid="grader" data-first-page-ms={timing.first ?? ""} data-switch-ms={timing.switch ?? ""}>
       {/* Top bar */}
       <div className="bar flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sideways:pl-14">
         <TopLinks resultsHref={resultsHref} title={handIn.title} courseId={courseId} className={className} />

@@ -1,7 +1,8 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { seedAfterScore } from "./after-score-seed";
+import { seedFamily } from "./family-seed";
 import { makeLogin } from "./grader-seed";
-import { closeTour, settled } from "./helpers";
+import { closeTour, renewalDue, settled } from "./helpers";
 import { localSupabase } from "./local-supabase.mjs";
 import { seedNumberClass } from "./number-seed";
 import { seed } from "./seed-data";
@@ -53,7 +54,7 @@ test.beforeAll(async ({ browserName }) => {
 const count = (table: string, who: Who, assignment: string) =>
   db(async (s) => Number((await s.owner(`select count(*)::int as n from public.${table} where student_id = $1 and assignment_id = $2`, [who.id, assignment]))[0].n));
 
-async function signIn(page: Page, who: Who) {
+async function signIn(page: Page, who: { email: string }) {
   await page.context().clearCookies();
   await page.goto("/login");
   await page.getByLabel("Email").fill(who.email);
@@ -205,10 +206,9 @@ test("practice: Start and Practice again check who is signed in", async ({ page,
   expect(await count("practice_attempts", w.leo, w.practice)).toBe(0);
 });
 
-test("“Practice what you missed” checks who is signed in", async ({ page, context, browserName }) => {
-  const c = await seedAfterScore(`start-${browserName}`, { practice_missed: true });
-  // The same quiz, and the same mistakes, for Leo.
-  const leo = await db(async (s) => {
+/** Someone else in the class, with the same quiz and the same mistakes. */
+const alsoMissed = (c: Awaited<ReturnType<typeof seedAfterScore>>) =>
+  db(async (s) => {
     const who = await joins(s, c.periodId);
     await s.owner("update public.assessment_assignments set closes_at = now() + interval '1 day' where id = $1", [c.assignmentId]);
     const [{ r }] = (await s.as(who.id, "select public.start_assessment_attempt($1, null) as r", [c.assignmentId])) as { r: { attempt_id: string } }[];
@@ -216,6 +216,10 @@ test("“Practice what you missed” checks who is signed in", async ({ page, co
     await s.owner("update public.assessment_assignments set opens_at = now() - interval '2 hours', closes_at = now() - interval '1 second' where id = $1", [c.assignmentId]);
     return who;
   });
+
+test("“Practice what you missed” checks who is signed in", async ({ page, context, browserName }) => {
+  const c = await seedAfterScore(`start-${browserName}`, { practice_missed: true });
+  const leo = await alsoMissed(c);
   await signIn(page, c.student);
   await page.goto(`/tests/${c.assignmentId}/practice`);
   await expect(page.getByTestId("prompt")).toBeVisible();
@@ -283,4 +287,150 @@ test("a lab: the message opens your own page of it", async ({ page, context }) =
   await expect(page).toHaveURL(new RegExp(`/labs/titration\\?assignment=${given}$`));
   // Leo hasn't started: his page says Enter, not Resume.
   await expect(page.getByTestId("lab-enter")).toBeVisible();
+});
+
+/** Someone new in the class. */
+const newcomer = () =>
+  db(async (s) => {
+    const [{ class_id }] = await s.owner("select class_id from public.assessment_assignments where id = $1", [w.quiz]);
+    return joins(s, String(class_id));
+  });
+
+test("a quiz and practice, once refused, are checked in the same way until you're back", async ({ page, context }) => {
+  const [mia, noah] = [await newcomer(), await newcomer()];
+  const works = [
+    { path: `/tests/${w.quiz}`, start: page.getByTestId("start-test"), table: "assessment_attempts", given: w.quiz, open: page.getByTestId("test-question").first() },
+    { path: `/assignments/${w.practice}`, start: page.getByRole("button", { name: "Start practice" }), table: "practice_attempts", given: w.practice, open: page.getByRole("button", { name: /^Start/ }) },
+  ];
+  for (const { path, start, table, given, open } of works) {
+    await signIn(page, mia);
+    await page.goto(path);
+    await settled(page);
+    const other = await besides(context, noah);
+    await page.bringToFront();
+    await renewalDue(context);
+    for (let i = 0; i < 3; i++) {
+      await start.click();
+      await page.waitForTimeout(1_500);
+      await expect(notMine(page)).toBeVisible();
+      await expect(start).toBeEnabled();
+    }
+    expect(await count(table, noah, given)).toBe(0);
+    await signIn(other, mia);
+    await page.bringToFront();
+    await start.click();
+    await expect.poll(() => count(table, mia, given)).toBe(1);
+    await expect(open).toBeVisible();
+    await expect(notMine(page)).toHaveCount(0);
+    expect(await count(table, noah, given)).toBe(0);
+    await other.close();
+  }
+});
+
+test("a lab opened from an old bookmark, once refused, is checked in the same way until you're back", async ({ page, context }) => {
+  const [mia, noah] = [await newcomer(), await newcomer()];
+  const given = w.given.titration;
+  await signIn(page, mia);
+  await page.goto(`/labs/titration/lab?mode=guided&assignment=${given}`);
+  await expect(page.getByTestId("enter-lab")).toBeVisible({ timeout: 45_000 });
+  const other = await besides(context, noah);
+  await page.bringToFront();
+  await renewalDue(context);
+  await page.getByTestId("enter-lab").click();
+  for (let i = 0; i < 2; i++) {
+    await expect(notMine(page)).toContainText("this lab didn’t start");
+    await page.waitForTimeout(1_500);
+    await tryAgain(page).click();
+  }
+  await page.waitForTimeout(1_500);
+  await expect(notMine(page)).toBeVisible();
+  expect(await count("lab_attempts", noah, given)).toBe(0);
+  await signIn(other, mia);
+  await page.bringToFront();
+  await tryAgain(page).click();
+  await expect.poll(() => count("lab_attempts", mia, given)).toBe(1);
+  expect(await count("lab_attempts", noah, given)).toBe(0);
+});
+
+test("“Practice what you missed”: Check answer checks who is signed in", async ({ page, context, browserName }) => {
+  const c = await seedAfterScore(`answer-${browserName}`, { practice_missed: true });
+  const leo = await alsoMissed(c);
+  await signIn(page, c.student);
+  await page.goto(`/tests/${c.assignmentId}/practice`);
+  const prompt = page.getByTestId("prompt");
+  await expect(prompt).toBeVisible();
+  const asked = await prompt.innerText();
+  await page.getByTestId("question-card").locator("label.answer").first().click();
+  const other = await besides(context, leo);
+  await page.bringToFront();
+  await renewalDue(context);
+  await page.getByTestId("check-answer").click();
+  for (let i = 0; i < 2; i++) {
+    await expect(notMine(page)).toContainText("Someone else is signed in now, so your answer wasn’t checked.");
+    await page.waitForTimeout(1_500);
+    await expect(prompt).toHaveText(asked);
+    await tryAgain(page).click();
+  }
+  await expect(notMine(page)).toBeVisible();
+  expect(await count("missed_practice_cards", leo, c.assignmentId)).toBe(0);
+  await signIn(other, c.student);
+  await page.bringToFront();
+  await tryAgain(page).click();
+  await expect(page.getByTestId("next-missed")).toBeVisible();
+  await expect(notMine(page)).toHaveCount(0);
+  expect(await count("missed_practice_cards", leo, c.assignmentId)).toBe(0);
+});
+
+test("a page left and opened again by its link is the page of whoever is signed in by then", async ({ page, context }) => {
+  const [mia, noah] = [await newcomer(), await newcomer()];
+  const start = page.getByRole("button", { name: "Start practice" });
+  // By links, with no load: Next keeps the page that was left, and shows it again.
+  const open = async () => {
+    await page.locator(`main a[href*="/assignments/${w.practice}"]`).first().click();
+    await expect(start).toBeVisible();
+    await settled(page);
+  };
+  const home = async () => {
+    await page.getByRole("link", { name: "Home", exact: true }).first().click();
+    await expect(start).toBeHidden();
+  };
+  await signIn(page, mia);
+  await settled(page);
+  await page.evaluate(() => Object.assign(window, { sameLoad: true }));
+  await open();
+  await home();
+  await open();
+  await besides(context, noah);
+  await page.bringToFront();
+  await renewalDue(context);
+  await start.click();
+  await expect(notMine(page)).toBeVisible();
+  await home();
+  await open();
+  expect(await page.evaluate(() => "sameLoad" in window)).toBe(true);
+  await expect(notMine(page)).toHaveCount(0);
+  await start.click();
+  await expect.poll(() => count("practice_attempts", noah, w.practice)).toBe(1);
+  await expect(page).toHaveURL(/\/attempts\//);
+  expect(await count("practice_attempts", mia, w.practice)).toBe(0);
+});
+
+test("a student's own link to a lab or a lesson says so to a teacher and to an observer", async ({ page }) => {
+  const f = await seedFamily("student-link", true);
+  const link = page.getByTestId("student-link");
+  for (const [lab, what, there] of [["titration", "lab", "lab-preview"], [LESSON, "lesson", "lab-preview"]] as const) {
+    const path = `/labs/${lab}/lab?mode=guided&assignment=${w.given[lab]}&for=${w.kim.id}`;
+    await signIn(page, { email: f.teacherEmail });
+    await page.goto(path);
+    await expect(link).toContainText(`This link is a student’s own, so this ${what} opens only for them.`);
+    await expect(notMine(page)).toHaveCount(0);
+    await link.getByRole("button", { name: `Open the ${what}’s page` }).click();
+    await expect(page).toHaveURL(new RegExp(`/labs/${lab}$`));
+    await expect(page.getByTestId(there).first()).toBeVisible();
+    await signIn(page, f.parent);
+    await page.goto(path);
+    await expect(link).toContainText(`this ${what} opens only for them`);
+    await link.getByRole("button", { name: "Go to Home" }).click();
+    await expect(page).toHaveURL(/3\d+\/(family.*)?$/);
+  }
 });

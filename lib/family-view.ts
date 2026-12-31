@@ -1,6 +1,8 @@
 // Parents' pages (docs/roles-design.md §3): shapes and helpers with no
 // database or framework imports, so unit tests can load them.
 
+import type { SubmitBy } from "@/lib/submit-by";
+
 export type LinkedStudent = { id: string; name: string };
 
 export type FamilyDueItem = {
@@ -17,6 +19,8 @@ export type FamilyDueItem = {
   endsAt: string | null;
   /** Their teacher excused them from it. */
   excused?: boolean;
+  /** How it's submitted. */
+  submitBy?: SubmitBy | null;
 };
 
 export type FamilyClass = { courseId: string; course: string; period: string; teacher: string; /** Past due and not finished. */ missing: number };

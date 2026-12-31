@@ -6,7 +6,7 @@ import { Waiting } from "@/app/ui/home/times";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
 import { periodNames } from "@/lib/class-overview";
 import { toGradeItems, waitingIn, type ToGradeItem, type ToGradeRow } from "@/lib/needs-grading";
-import { gradeItemPath, handInPath, labActivityPath, testPath } from "@/lib/paths";
+import { gradeItemPath, handInPath, labActivityPath, testPath, typeScoresPath } from "@/lib/paths";
 import type { GradingRow } from "@/lib/teacher-home-data";
 
 const SHOWN = 6;
@@ -82,11 +82,19 @@ export function GradeRows({ items, inClass = false }: { items: (ToGradeItem | Gr
               </p>
             </div>
           </div>
-          <div className="flex gap-2 max-sm:ml-8">
-            <Link href={gradeItemPath(i)} className="btn btn-plain btn-small" aria-label={`${i.labId ? "Read the proofs from" : "Grade"} ${i.title}, ${i.waiting} waiting`}>
-              {i.labId ? "Read" : "Grade"}
-              <ToGradeCount count={i.waiting} />
-            </Link>
+          <div className="flex flex-wrap gap-2 max-sm:ml-8">
+            {i.waiting > i.papers && (
+              <Link href={gradeItemPath(i)} className="btn btn-plain btn-small" aria-label={`${i.labId ? "Read the proofs from" : "Grade"} ${i.title}, ${i.waiting - i.papers} waiting`}>
+                {i.labId ? "Read" : "Grade"}
+                <ToGradeCount count={i.waiting - i.papers} />
+              </Link>
+            )}
+            {i.papers > 0 && (
+              <Link href={typeScoresPath(i)} className="btn btn-plain btn-small" aria-label={`Type scores for ${i.title}, ${i.papers} ${i.papers === 1 ? "paper" : "papers"} waiting`}>
+                Type scores
+                <ToGradeCount count={i.papers} />
+              </Link>
+            )}
             {!inClass && ("dismissedId" in i && i.dismissedId ? <PutBackButton id={i.dismissedId} name={i.title} /> : <DismissItem kind="grading" id={i.key} name={i.title} />)}
           </div>
         </li>
