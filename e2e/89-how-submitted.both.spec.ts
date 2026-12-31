@@ -195,6 +195,39 @@ test("6. Materials: the column, the filter, and several at once with Undo", asyn
   await expect(page.locator("tr, li").filter({ hasText: "Lab report" }).last()).toContainText("On paper");
 });
 
+test("6b. a score typed in Grades shows on the hand-in's own page; in class, nobody is told about a paper", async ({ page }) => {
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = (await Session.open("e2e-submit-score")) as unknown as Db & { close: () => Promise<void> };
+  try {
+    const [{ id: t }] = await s.owner("select id from auth.users where email = $1", [w.teacherEmail]);
+    for (const [made, set] of [[w.past, 80], [w.inClass, 90]] as const) {
+      const [{ a, u }] = await s.owner("select a.id as a, u.id as u from public.activities a, auth.users u where a.hand_in_id = $1 and u.email = $2", [made.item, w.student.email]);
+      await s.as(t as string, "select public.set_grade_entries($1::jsonb)", [JSON.stringify([{ activity_id: a, student_id: u, set }])]);
+    }
+  } finally {
+    await s.close();
+  }
+  await signIn(page, w.teacherEmail, `/classes/${w.courseId}/hand-ins/${w.past.item}?tab=results`);
+  await expect(page.getByTestId("hand-in-score").first()).toHaveText(/^8 \/ 10|^80 \/ 100/);
+  await expect(page.getByTestId("hand-in-results-count")).toContainText("all graded");
+  await look(page, "results-scored");
+  // The score says it's in: there's no tick to take off.
+  await page.goto(`/classes/${w.courseId}/hand-ins/${w.past.item}/check-in`);
+  const row = page.getByTestId("check-in-row").filter({ hasText: w.student.name });
+  await expect(row).toContainText("Scored 8");
+  await expect(row.getByRole("checkbox")).toBeDisabled();
+  await page.goto(`/classes/${w.courseId}/hand-ins/${w.inClass.item}?tab=results`);
+  await expect(page.getByTestId("hand-in-results-count")).toHaveText("1 of 1 scored");
+  await expect(page.getByTestId("hand-in-result-row")).toContainText("Done in class");
+  await look(page, "results-class");
+  await signIn(page, w.student.email, `/hand-ins/${w.inClass.given}`);
+  await expect(page.getByTestId("submit-how")).toContainText("nothing to submit here");
+  await expect(page.getByTestId("submit-how")).not.toContainText("has your paper");
+  await page.goto(`/classes/${w.courseId}/work`);
+  await settled(page);
+  await expect(page.getByText("Handed in on paper", { exact: true })).toHaveCount(1);
+});
+
 test("7. an observer sees it too, and teacher Home says it", async ({ page }) => {
   await signIn(page, w.parent.email);
   await expect(word(page, "Lab report")).toContainText(/on paper/i);

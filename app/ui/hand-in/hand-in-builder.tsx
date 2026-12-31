@@ -125,7 +125,7 @@ export function HandInBuilder({
       ? { tone: "todo", text: "Pick a grade category" }
       : { tone: "done", text: settingsSummary(points, rubric?.rubric.rows.length ?? 0, sharpness, handIn.classSharpness, fileTypes, submitBy) },
     periods: assigned === 0 ? { tone: "todo", text: "Not assigned yet" } : { tone: "done", text: handInStatusTag(live.length) },
-    results: assigned === 0 ? { tone: "todo", text: "Opens once assigned" } : { tone: "done", text: `${handedIn} of ${students.length} handed in` },
+    results: assigned === 0 ? { tone: "todo", text: "Opens once assigned" } : { tone: "done", text: handIn.submitBy === "class" ? `${students.filter((s) => s.score !== null).length} of ${students.length} scored` : `${handedIn} of ${students.length} ${handIn.submitBy === "paper" ? "checked in" : "handed in"}` },
   };
   return (
     <BuilderShell
@@ -165,7 +165,7 @@ export function HandInBuilder({
             setSubmitBy={setSubmitBy}
             holds={holds}
             category={category}
-            graded={students.filter((s) => s.graded).length}
+            graded={students.filter((s) => s.graded && s.version !== null).length}
             handedIn={online}
           />
         ),
@@ -749,7 +749,7 @@ const STATUS_TEXT: Record<HandInStudentRow["status"], string> = {
 /** Something came in: handed in online, or the paper is checked in. */
 const isIn = (s: HandInStudentRow) => s.version !== null || s.paper === "in";
 const statusWords = (s: HandInStudentRow, by: SubmitChoice) =>
-  s.version === null && s.paper === "in" ? "Checked in" : s.status === "not_yet" && by === "class" ? "Done in class" : s.status === "not_yet" && by === "paper" ? "Not checked in" : STATUS_TEXT[s.status];
+  s.version === null && by === "class" && s.status !== "excused" ? "Done in class" : s.version === null && s.paper === "in" ? "Checked in" : s.status === "not_yet" && by === "paper" ? "Not checked in" : STATUS_TEXT[s.status];
 
 export function ResultsPanel({
   courseId,
@@ -779,6 +779,8 @@ export function ResultsPanel({
   const toGrade = counted.filter((s) => isIn(s) && (!s.graded || s.toGrade)).length;
   const papers = takesPaper(handIn.submitBy);
   const inClass = handIn.submitBy === "class";
+  const scored = counted.filter((s) => s.score !== null).length;
+  const anyIn = inClass ? scored > 0 || toGrade > 0 : handedIn > 0;
   const manual = (handIn.resultsRelease === "class" ? handIn.classRelease : handIn.resultsRelease) === "manual";
   const gradable = periods.filter((p) => (period === "all" || p.periodId === period) && students.some((s) => s.periodId === p.periodId && s.version !== null));
   return (
@@ -798,9 +800,9 @@ export function ResultsPanel({
           </label>
         )}
         <p className="text-sm text-slate-700" role="status" data-testid="hand-in-results-count">
-          {inClass && handedIn === 0 ? "Done in class, so there’s nothing to hand in." : `${handedIn} of ${counted.length} ${handIn.submitBy === "paper" ? "checked in" : "handed in"}`}
-          {handedIn === 0 ? "" : " · "}
-          {handedIn === 0 ? "" : toGrade === 0 ? "all graded" : `${toGrade} to grade`}
+          {inClass && !anyIn ? "Done in class, so there’s nothing to hand in." : inClass ? `${scored} of ${counted.length} scored` : `${handedIn} of ${counted.length} ${handIn.submitBy === "paper" ? "checked in" : "handed in"}`}
+          {!anyIn || (inClass && toGrade === 0) ? "" : " · "}
+          {!anyIn || (inClass && toGrade === 0) ? "" : toGrade === 0 ? "all graded" : `${toGrade} to grade`}
         </p>
       </div>
       {(papers || inClass) && (

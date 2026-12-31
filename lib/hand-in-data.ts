@@ -120,7 +120,7 @@ export async function getHandInPage(content: ClassWork, handInId: string): Promi
   const everyone = await createClient({ showTestStudent: true });
   const periodIds = placed.assignments.map((a) => a.periodId);
   const assignmentIds = placed.assignments.map((a) => a.id);
-  const [item, course, cells, own, anyPage, scores, released, defaults, use, together, sets] = await Promise.all([
+  const [item, course, cells, own, anyPage, scores, released, defaults, use, together, sets, typed] = await Promise.all([
     supabase.from("hand_ins").select("id, title, instructions, instructions_html, points, photo_sharpness, file_types, submit_by, submit_note, results_release, archived_at, group_set_id").eq("id", handInId).maybeSingle(),
     supabase.from("courses").select("photo_sharpness, hand_in_file_types").eq("id", content.course.id).maybeSingle(),
     assignmentIds.length
@@ -150,8 +150,10 @@ export async function getHandInPage(content: ClassWork, handInId: string): Promi
     supabase.from("hand_in_rubrics").select("rubric_id, rubric, sets_score, show_before, show_total, self_score").eq("hand_in_id", handInId).maybeSingle(),
     getTogether(content.course.id),
     supabase.from("student_group_sets").select("id, name").eq("course_id", content.course.id).neq("kind", "list").order("created_at").order("id"),
+    // Typed in Grades: the only score a paper has.
+    supabase.from("score_changes").select("student_id, percent").eq("activity_id", placed.activityId).eq("kind", "set").limit(20000),
   ]);
-  if (item.error || course.error || cells.error || own.error || anyPage.error || scores.error || released.error || defaults.error || use.error || sets.error || !item.data) {
+  if (item.error || course.error || cells.error || own.error || anyPage.error || scores.error || released.error || defaults.error || use.error || sets.error || typed.error || !item.data) {
     throw new Error("Could not load this hand-in.");
   }
   const scoreOf = new Map(
@@ -160,6 +162,12 @@ export async function getHandInPage(content: ClassWork, handInId: string): Promi
       { score: r.points_earned === null ? null : Number(r.points_earned), outOf: Number(r.points_possible), toGrade: r.to_grade === true },
     ]),
   );
+  // A score typed for work that came in on paper or was done in class. With files, the grader's score shows, as before.
+  const typedFor = new Map((typed.data ?? []).map((t) => [t.student_id as string, Number(t.percent)]));
+  const paperScore = (c: { student_id: unknown; version_id: unknown; status: unknown }, outOf: number) => {
+    const percent = item.data!.submit_by === "online" || c.version_id || c.status === "excused" ? undefined : typedFor.get(c.student_id as string);
+    return percent === undefined ? null : Math.round(percent * outOf) / 100;
+  };
   const hiddenIn = new Set((released.data ?? []).filter((r) => r.results_hidden_at !== null).map((r) => r.id as string));
   const releasedAt = new Map((released.data ?? []).map((r) => [r.id as string, (r.results_released_at as string | null) ?? null]));
   const testRelease = ((defaults.data as { assessment?: { results_release?: string } } | null)?.assessment?.results_release ?? "on_submit") as string;
@@ -225,6 +233,9 @@ export async function getHandInPage(content: ClassWork, handInId: string): Promi
   const students: HandInStudentRow[] = active
     .map((c) => {
       const vid = (c.version_id as string | null) ?? null;
+      const given = scoreOf.get(`${c.hand_in_assignment_id}:${c.student_id}`);
+      const outOf = given?.outOf ?? Number(item.data!.points);
+      const score = given?.score ?? paperScore(c, outOf);
       return {
         studentId: c.student_id as string,
         name: names.get(c.student_id as string) ?? "A student",
@@ -242,12 +253,12 @@ export async function getHandInPage(content: ClassWork, handInId: string): Promi
         versionId: vid,
         pdfUrl: vid && pdfFor.has(vid) ? (urls.get(pdfFor.get(vid)!) ?? null) : null,
         pageUrls: vid ? pageRows.filter((p) => p.version_id === vid).map((p) => urls.get(p.path as string) ?? "").filter(Boolean) : [],
-        score: scoreOf.get(`${c.hand_in_assignment_id}:${c.student_id}`)?.score ?? null,
-        outOf: scoreOf.get(`${c.hand_in_assignment_id}:${c.student_id}`)?.outOf ?? Number(item.data!.points),
-        graded: (vid !== null && gradeOf.has(vid)) || (scoreOf.get(`${c.hand_in_assignment_id}:${c.student_id}`)?.score ?? null) !== null,
+        score,
+        outOf,
+        graded: (vid !== null && gradeOf.has(vid)) || score !== null,
         rows: rowsOf(vid),
         scoredBy: scoredBy(vid),
-        toGrade: scoreOf.get(`${c.hand_in_assignment_id}:${c.student_id}`)?.toGrade ?? false,
+        toGrade: given?.toGrade ?? false,
       };
     })
     .sort((a, b) => (labelFor.get(a.periodId) ?? "").localeCompare(labelFor.get(b.periodId) ?? "", undefined, { numeric: true }) || (item.data!.group_set_id ? (a.group ?? "\uffff").localeCompare(b.group ?? "\uffff", undefined, { numeric: true }) : 0) || a.name.localeCompare(b.name));
@@ -289,6 +300,6 @@ export async function getHandInPage(content: ClassWork, handInId: string): Promi
       }))
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
     students,
-    started: (anyPage.data ?? []).length > 0 || students.some((s) => s.paper !== null),
+    started: (anyPage.data ?? []).length > 0 || students.some((s) => s.paper === "in"),
   };
 }

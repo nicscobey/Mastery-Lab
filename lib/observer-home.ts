@@ -133,7 +133,7 @@ export function progressWord(d: Pick<FamilyDueItem, "kind" | "lesson" | "id" | "
   const w = work.get(d.id);
   if (w?.excused) return "Excused";
   // In class there's nothing to hand in; on paper, the teacher says whether it came in.
-  if (d.submitBy === "class") return w?.state === "done" && !w.started ? "Done" : null;
+  if (d.submitBy === "class") return w?.state === "done" ? "Done" : null;
   if (w?.state === "open" && takesPaper(d.submitBy) && w.dueAt !== null && Date.parse(w.dueAt) < now) return "Not checked in yet";
   if (w?.state === "done") return d.kind === "handin" || (d.kind === "lab" && !d.lesson) ? "Handed in" : "Finished";
   if (w?.started) return "Started";

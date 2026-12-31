@@ -148,8 +148,8 @@ function partsChanged(wasJson: string, nowJson: string): ChangeLine[] {
     return [
       ...textChange("Instructions", was.html, now.html),
       ...(was.points !== now.points ? [changeLine("Points", String(was.points), String(now.points))] : []),
-      ...(how(was) !== how(now) ? [changeLine("How to submit it", how(was), how(now))] : []),
-      ...((was.submitNote ?? "") !== (now.submitNote ?? "") ? [changeLine("Where to put it", was.submitNote || "Not said", now.submitNote || "Not said")] : []),
+      ...(how(was) !== how(now) ? [changeLine("Way to submit it", how(was), how(now))] : []),
+      ...((was.submitNote ?? "") !== (now.submitNote ?? "") ? [changeLine("Place for the paper", was.submitNote || "Not said", now.submitNote || "Not said")] : []),
       ...(files && types(was) !== types(now) ? [changeLine("File types", types(was), types(now))] : []),
       ...(rows(was) !== rows(now) ? [changeLine("Scoring", rows(was), rows(now))] : []),
     ];

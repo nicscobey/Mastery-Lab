@@ -41,8 +41,14 @@ that can't be read the page says so; it never guesses "Online".
 - **Check in papers** (`/classes/…/hand-ins/…/check-in`): a tick for each paper,
   "Everyone", and "Mark the others missing" once it's past due. Every tick saves
   by itself. Units shows "3 to check in" from the day before it's due.
-- A score above 0 typed in Grades counts as checked in.
+- A score above 0 typed in Grades counts as checked in. A typed score shows on
+  the hand-in's Results and in Check in papers too, where files have no score.
 - Marked missing follows the class's rule for missing work, as online work does.
+  It holds for the due time it was marked after: given more time, the paper is
+  not checked in yet, and stays so until the teacher says otherwise. It holds
+  only while the work is on paper (or either one).
+- A missing mark isn't work: it doesn't stop Remove. Taking the hand-in from
+  the period is refused, since the mark would be lost.
 - For a group, one paper is enough: a tick is for everyone in the group.
 - "In class" is done once its time passes. A score is typed in Grades.
 - The Test student has no papers.

@@ -132,6 +132,51 @@ test('a score typed in Grades says the paper came in; a zero does not', async ()
   assert.equal((await cell(x, x.a)).status, 'not_yet');
 });
 
+test('marked missing holds for the due time it was marked after: more time, and it is not checked yet', async () => {
+  const x = await setup({ by: 'paper' });
+  await check(x.t, x.aid, { [x.a]: false, [x.b]: false });
+  assert.equal(await missing(x, x.a), 1);
+  // One student's own time.
+  await one(x.t, 'select public.set_hand_in_student_due($1, $2, $3)', [x.aid, x.a, at(72 * hour)]);
+  assert.deepEqual(await cell(x, x.a), { status: 'not_yet', submit_by: 'paper', paper: null });
+  assert.deepEqual([(await grade(x, x.a)).status, (await grade(x, x.a)).grade_pct], ['not_started', null]);
+  assert.equal((await mine(x, x.a)).paper, null);
+  assert.equal(await missing(x, x.a), 0);
+  assert.equal((await cell(x, x.b)).status, 'missing');
+  // The whole period's.
+  await one(x.t, 'select public.update_hand_in_assignment($1, $2, $3)', [x.aid, at(-48 * hour), at(48 * hour)]);
+  assert.equal((await cell(x, x.b)).status, 'not_yet');
+  await refused(check(x.t, x.aid, { [x.b]: false }), '22023', /isn't due yet/);
+  // That time passes: still not missing by itself. The teacher can say so again.
+  await s.owner("update public.hand_in_papers set checked_at = now() - interval '3 days' where assignment_id = $1", [x.aid]);
+  await one(x.t, 'select public.update_hand_in_assignment($1, $2, $3)', [x.aid, at(-48 * hour), at(-hour)]);
+  assert.equal((await cell(x, x.b)).status, 'not_yet');
+  await check(x.t, x.aid, { [x.b]: false });
+  assert.equal((await cell(x, x.b)).status, 'missing');
+});
+
+test('marked missing, then done in class: no longer missing anywhere; back on paper, it is again', async () => {
+  const x = await setup({ by: 'paper' });
+  await check(x.t, x.aid, { [x.a]: false });
+  await save(x, { submit_by: 'class' });
+  assert.deepEqual(await cell(x, x.a), { status: 'not_yet', submit_by: 'class', paper: null });
+  assert.deepEqual([(await grade(x, x.a)).status, (await grade(x, x.a)).grade_pct], ['not_started', null]);
+  assert.equal((await mine(x, x.a)).paper, null);
+  assert.equal(await missing(x, x.a), 0);
+  assert.equal((await s.owner('select state from private.student_work($1, $2) where id = $3', [x.a, [x.c.periods[0].id], x.aid]))[0].state, 'done');
+  await save(x, { submit_by: 'either' });
+  assert.equal((await cell(x, x.a)).status, 'missing');
+});
+
+test('a missing mark is not work: the hand-in can be removed; taking it from a period says it would be lost', async () => {
+  const x = await setup({ by: 'paper' });
+  await check(x.t, x.aid, { [x.a]: false });
+  assert.equal((await s.owner("select private.work_started('handin', $1, $2) as w", [x.aid, x.a]))[0].w, null);
+  await refused(one(x.t, "select public.unassign_period('handin', $1)", [x.aid]), '23503', /would be lost/);
+  await one(x.t, 'select public.remove_hand_in($1)', [x.item]);
+  assert.equal((await s.owner('select 1 from public.hand_in_papers where assignment_id = $1', [x.aid])).length, 0);
+});
+
 test('no files where it is on paper or in class; what was handed in stays and counts', async () => {
   const x = await setup({ due: 24 * hour });
   await handIn(x.a, x.aid);

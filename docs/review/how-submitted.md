@@ -71,7 +71,16 @@ teacher gave keeps its place, its words and its opening time. On that:
   file on the next run: the words box took the cursor as the title was being
   typed. This release doesn't change the notes editor.
 
-Not run yet: a separate retest, GitHub's checks (the rest of WebKit), and the
+After the first retest (typed scores on the hand-in's page, missing marks after
+more time and in class, the words for work done in class, three wordings):
+
+- Database: 1,226 passed, 0 failed, with 3 new tests.
+- Browser, Chromium: 16 files on hand-ins, grades and the student's pages: 134
+  passed. After it, only the Results tab's words changed ("1 of 1 scored").
+- Browser, WebKit, with that change: this feature's tests, saving changes,
+  releasing scores, the class page and observers: 36 passed.
+
+Not run yet: the rest of the retest, GitHub's checks (the rest of WebKit), and the
 Mac-only set.
 
 ## Hand test

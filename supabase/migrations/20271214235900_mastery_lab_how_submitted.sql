@@ -82,7 +82,9 @@ create trigger a_closed_class before insert or update or delete on public.hand_i
 create trigger hand_in_papers_immutable before update on public.hand_in_papers
   for each row execute function private.tg_immutable_columns('assignment_id', 'class_id', 'teacher_id', 'student_id');
 
--- 'in', 'missing' or null (not checked yet). A score typed in Grades says the paper came in too.
+-- 'in', 'missing' or null (not checked yet). A score typed in Grades says the
+-- work came in too. Missing holds only for work on paper, and only for the due
+-- time it was marked after: given more time, it's not checked yet.
 create function private.paper_state(p_assignment_id uuid, p_student_id uuid)
 returns text
 language sql
@@ -96,7 +98,12 @@ as $$
                    join public.activities a on a.hand_in_id = ha.hand_in_id
                    join public.score_changes c on c.activity_id = a.id and c.student_id = p_student_id and c.kind = 'set' and c.percent > 0
                   where ha.id = p_assignment_id) then 'in'
-    else (select case when p.got then 'in' else 'missing' end from public.hand_in_papers p
+    else (select case when p.got then 'in'
+                      when h.submit_by in ('paper', 'either')
+                       and p.checked_at >= coalesce(private.hand_in_due_at(p.assignment_id, p.student_id), p.checked_at) then 'missing' end
+            from public.hand_in_papers p
+            join public.hand_in_assignments ha on ha.id = p.assignment_id
+            join public.hand_ins h on h.id = ha.hand_in_id
            where p.assignment_id = p_assignment_id and p.student_id = p_student_id) end;
 $$;
 revoke all on function private.paper_state(uuid, uuid) from public, anon;
@@ -146,7 +153,8 @@ begin
       values (v_ha.id, v_ha.class_id, v_ha.teacher_id, v_who, (v_row ->> 'got')::boolean, (select auth.uid()))
       on conflict (assignment_id, student_id) do update
         set got = excluded.got, checked_at = now(), checked_by = excluded.checked_by
-        where p.got is distinct from excluded.got;
+        -- Missing again, after more time: marked after the new due time.
+        where p.got is distinct from excluded.got or not excluded.got;
     end if;
   end loop;
 end;
@@ -277,32 +285,34 @@ begin
                        or exists (select 1 from public.hand_ins h where h.id = i.item_id and h.submit_by <> ''online'' and private.paper_state(i.assignment_id, e.student_id) = ''in'')');
   execute v;
 
-  -- A checked-in paper is work: it isn't lost with a changed list of students, an unassigned period, a removed hand-in or an undone copy.
+  -- A checked-in paper is work (one marked missing isn't): it isn't lost with a changed list of students, an unassigned period, a removed hand-in or an undone copy.
   v := pg_get_functiondef('private.work_started(text, uuid, uuid)'::regprocedure);
   v := private.change_text(v, 'union all select false from public.hand_in_pages g where p_kind = ''handin''',
-    'union all select p.got from public.hand_in_papers p where p_kind = ''handin'' and p.assignment_id = p_assignment_id and p.student_id = p_student_id
+    'union all select true from public.hand_in_papers p where p_kind = ''handin'' and p.assignment_id = p_assignment_id and p.student_id = p_student_id and p.got
       union all select false from public.hand_in_pages g where p_kind = ''handin''');
   execute v;
   v := pg_get_functiondef('public.unassign_period(text, uuid)'::regprocedure);
   v := private.change_text(v, 'select x.student_id from public.hand_in_pages x where p_kind = ''handin'' and x.assignment_id = p_assignment_id',
     'select x.student_id from public.hand_in_pages x where p_kind = ''handin'' and x.assignment_id = p_assignment_id
     union all
-    select x.student_id from public.hand_in_papers x where p_kind = ''handin'' and x.assignment_id = p_assignment_id');
+    select x.student_id from public.hand_in_papers x where p_kind = ''handin'' and x.assignment_id = p_assignment_id and x.got');
   execute v;
   v := pg_get_functiondef('public.remove_hand_in(uuid)'::regprocedure);
   v := private.change_text(v, '  delete from public.hand_in_student_settings s',
     '  if exists (select 1 from public.hand_in_papers p
                join public.hand_in_assignments ha on ha.id = p.assignment_id
-              where ha.hand_in_id = p_hand_in_id) then
+              where ha.hand_in_id = p_hand_in_id and p.got) then
     raise exception ''mastery_lab: you''''ve checked in papers for this hand-in; archive it instead'' using errcode = ''23514'';
   end if;
+  delete from public.hand_in_papers p using public.hand_in_assignments ha
+   where ha.id = p.assignment_id and ha.hand_in_id = p_hand_in_id;
   delete from public.hand_in_student_settings s');
   execute v;
   select pg_get_functiondef(p.oid) into strict v from pg_catalog.pg_proc p
    where p.proname = 'only_test_student_started' and p.pronamespace = 'public'::regnamespace;
   v := private.change_text(v, 'union select a.class_id, x.student_id from public.hand_in_pages x join',
     'union select a.class_id, x.student_id from public.hand_in_papers x join public.hand_in_assignments a on a.id = x.assignment_id
-     where p_kind = ''handin'' and a.hand_in_id = p_item_id and a.teacher_id = v_uid
+     where p_kind = ''handin'' and a.hand_in_id = p_item_id and a.teacher_id = v_uid and x.got
     union select a.class_id, x.student_id from public.hand_in_pages x join');
   execute v;
   select pg_get_functiondef(p.oid) into strict v from pg_catalog.pg_proc p
@@ -384,8 +394,8 @@ declare
   v_by text := (select h.submit_by from public.hand_ins h where h.id = p_hand_in_id);
 begin
   if v_by in ('paper', 'class') then
-    raise exception 'mastery_lab: %', case v_by when 'paper' then 'your teacher is taking this on paper, so there''s nothing to add here. Reload the page.'
-      else 'this is done in class, so there''s nothing to add here. Reload the page.' end using errcode = '55000';
+    raise exception 'mastery_lab: %', case v_by when 'paper' then 'your teacher is taking this on paper, so there''s nothing to add here. Reload the page'
+      else 'this is done in class, so there''s nothing to add here. Reload the page' end using errcode = '55000';
   end if;
 end;
 $$;

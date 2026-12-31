@@ -140,7 +140,7 @@ export function handInLine(a: StudentAssignment) {
   const h = a.handIn;
   if (!h) return "Hand-in";
   if (h.status === "handed_in") {
-    if (h.paper === "in" && h.pageCount === null) return "Handed in on paper";
+    if (h.paper === "in" && h.pageCount === null) return a.submitBy === "class" ? "Done in class" : "Handed in on paper";
     const pages = h.pageCount === null ? "" : ` · ${h.pageCount} ${h.pageCount === 1 ? "page" : "pages"}`;
     return `${h.late ? "Handed in late" : "Handed in"}${pages}`;
   }

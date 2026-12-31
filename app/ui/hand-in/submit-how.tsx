@@ -7,7 +7,7 @@ import type { MyHandIn } from "@/lib/student-hand-ins";
 
 export function SubmitHow({ handIn, closed }: { handIn: MyHandIn; /** The last time to hand it in has passed. */ closed: boolean }) {
   const { submitBy, submitNote, paper } = handIn;
-  if (paper === "in") {
+  if (paper === "in" && submitBy !== "class") {
     return (
       <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3" role="status" data-testid="submit-how" data-paper="in">
         <h2 className="text-lg font-semibold text-emerald-900">✓ Your teacher has your paper</h2>
