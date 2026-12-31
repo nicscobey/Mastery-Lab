@@ -4,6 +4,10 @@
   look at the drawing of adding one lab by itself, and check the new bones'
   facts. See `anatomy-bone-levels.md`.
 
+- **Titration and density draw faster on Medium** (`claude/project-thread-l0fwt2`,
+  not live): compare the two pictures and say if the new one is good enough.
+  See `fewer-dots.md`.
+
 Each has a recommended answer in the place named.
 
 1. **Hard cards count toward Proficient, before it's switched on:**

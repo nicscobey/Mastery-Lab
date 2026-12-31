@@ -106,7 +106,11 @@ export class Motion {
   /** What to draw: what moved since the last frame, and all the glass. Call it once a frame, with everything where it's drawn. */
   find(scene: THREE.Object3D, camera: THREE.Camera): THREE.Mesh[] {
     this.frame += 1;
-    for (const [skeleton, b] of this.bones) if (b.frame < this.frame - 2) b.texture.dispose(), this.bones.delete(skeleton);
+    for (const [skeleton, b] of this.bones) {
+      if (b.frame >= this.frame - 2) continue;
+      b.texture.dispose();
+      this.bones.delete(skeleton);
+    }
     const moved: THREE.Mesh[] = [];
     scene.traverseVisible((o) => {
       const what = kind(o);
