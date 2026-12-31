@@ -123,3 +123,6 @@ Nothing to push: no migrations.
   the test browsers, so the lane was stopped with no test failing. The tests now have
   45 minutes of their own, the install has up to 40, and a whole lane up to 100. A
   usual run takes as long as before. Lanes still have to stay under 45, so keep them even.
+- **Lane i.** Lane c had grown to 44 of its 45 minutes. Its `82-` files, about half of
+  that, have a lane of their own. Each makes its own class, so none needs the files
+  that ran before it in lane c. Every test still runs.
