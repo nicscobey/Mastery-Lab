@@ -1,10 +1,11 @@
 # fewer-dots: titration and density draw fewer dots on Medium, and build the full picture
 
-Branch `claude/project-thread-l0fwt2`, from `main` (`07e1f1ff`). **Not live.
-Nic compares the two pictures first.** No database change, so there's nothing
+Branch `claude/project-thread-l0fwt2`, from `main` (`07e1f1ff`). **Not live yet.**
+Nic tried both ways on Dec 31 and said yes to going live once Salty's black
+fingertip is fixed (below). No database change, so there's nothing
 to put live before the code. Nothing stored changes.
 
-## Different from the other labs (needs Nic's OK)
+## Different from the other labs (Nic's OK: Dec 31)
 
 Only titration and density do this, and only on Medium. The other labs, and
 Low and High, draw as before. If Nic likes it, the other labs can follow: it's
@@ -22,6 +23,10 @@ longer draws each edge twice.
 - `stage/motion.ts` follows what moves by itself (Salty, the hands, what they
   carry) and glass with its printed scales, so none of them leaves a mark.
 - `stage/fewer-dots-step.tsx` puts it in the lab.
+
+**Salty's fingertips (every lab):** each finger ended in a small dark claw. They
+were hidden while the fingers curled, and showed as a black tip when Salty
+pointed. They're gone: the fingers end in fur.
 
 **To switch it off:** add `?dots=all` to a lab's address, or take `fewerDots`
 off the lab's stage. **Fallback:** a browser that can't keep fine enough
@@ -78,6 +83,12 @@ Each way was measured against a very fine picture of the same frozen moment
   looks a moment too early. It passed in the second run, and its fix is on
   `claude/next-fixes`.
 
+These were all before the fingertip change and before `main` (`206f5887`) was
+merged in. Since then only typecheck and lint have run.
+
+Still to do: pictures of the pointing finger (titration and density both ways,
+and one or two other labs), then the full checks again.
+
 Not checked: a computer other than this Mac.
 
 ## Hand test
@@ -94,4 +105,6 @@ Not checked: a computer other than this Mac.
 6. Open the stopcock and watch the drops, the flask swirling and the color.
 7. Open density on Medium. Read the balance, then the cylinder, then pour from
    the wash bottle. The same things should hold.
-8. Add `?dots=all` to the address to see it as it was, and compare.
+8. Watch Salty point at something. The end of the finger should be fur, not
+   black.
+9. Add `?dots=all` to the address to see it as it was, and compare.

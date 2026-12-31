@@ -13,11 +13,8 @@ import { openingShape, useSaltyGeometry } from "./load";
 import { EYE, HINGE, MORPHS, mz } from "./head";
 import { SHOULDER, type JerseyLayout } from "./body";
 import {
-  ARM_BONE,
-  ARM_SIDES,
   PAW_SCALE,
   POSES,
-  boneOf,
   createSkeleton,
   newArmPose,
   poseArmBones,
@@ -253,7 +250,6 @@ function useSaltyMaterials(layout: JerseyLayout) {
       mouth: new THREE.MeshStandardMaterial({ color: "#2b1013", roughness: 0.6 }),
       tongue: new THREE.MeshPhysicalMaterial({ color: "#c45f6c", roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.2 }),
       tooth: new THREE.MeshPhysicalMaterial({ color: "#f1ece0", roughness: 0.25, clearcoat: 0.5 }),
-      claw: new THREE.MeshPhysicalMaterial({ color: "#2a2a2d", roughness: 0.3, clearcoat: 0.4 }),
       lens: new THREE.MeshPhysicalMaterial({ color: "#e8f3ff", transparent: true, opacity: 0.13, roughness: 0.04, clearcoat: 1, envMapIntensity: 2, depthWrite: false, side: THREE.DoubleSide }),
       // The goggles' rubber frame and strap.
       rubber: new THREE.MeshPhysicalMaterial({ color: JERSEY_BLUE, roughness: 0.55, sheen: 0.3 }),
@@ -275,7 +271,6 @@ function useSaltyMaterials(layout: JerseyLayout) {
   );
   return mats;
 }
-type SaltyMaterials = ReturnType<typeof useSaltyMaterials>;
 
 // ---------------------------------------------------------------- rig
 
@@ -687,7 +682,7 @@ function onSaltyLayer(root: THREE.Object3D | null) {
 
 // ---------------------------------------------------------------- parts
 
-function Paw({ side, geo, mats, fur, rig }: { side: number; geo: SaltyGeometry; mats: SaltyMaterials; fur: FurMaterials; rig: PawRig }) {
+function Paw({ side, geo, fur, rig }: { side: number; geo: SaltyGeometry; fur: FurMaterials; rig: PawRig }) {
   // The thumb is on the inside of each paw.
   const t = -side;
   const fingerX = [t * 0.017, 0, -t * 0.017];
@@ -699,7 +694,6 @@ function Paw({ side, geo, mats, fur, rig }: { side: number; geo: SaltyGeometry; 
           <FurMesh geometry={geo.finger1} fur={fur} shadow={false} />
           <group position={[0, -0.019, 0]} ref={slot(rig.digits[i], "b")}>
             <FurMesh geometry={geo.finger2} fur={fur} shadow={false} />
-            <mesh geometry={geo.claw} material={mats.claw} position={[0, -0.016, -0.003]} />
           </group>
         </group>
       ))}
@@ -708,7 +702,6 @@ function Paw({ side, geo, mats, fur, rig }: { side: number; geo: SaltyGeometry; 
           <FurMesh geometry={geo.thumb1} fur={fur} shadow={false} />
           <group position={[0, -0.016, 0]} ref={slot(rig.thumb, "b")}>
             <FurMesh geometry={geo.thumb2} fur={fur} shadow={false} />
-            <mesh geometry={geo.claw} material={mats.claw} position={[0, -0.014, -0.003]} />
           </group>
         </group>
       </group>
@@ -719,9 +712,10 @@ function Paw({ side, geo, mats, fur, rig }: { side: number; geo: SaltyGeometry; 
 /**
  * Plush: the body (torso and arms) and paws, skinned to one skeleton. The
  * bones are moved by animate(); the meshes are bound in the skeleton's rest
- * pose (rig.ts), in which they were sculpted. Claws ride on the fingertips.
+ * pose (rig.ts), in which they were sculpted. No claws: they showed
+ * as black fingertips when he points.
  */
-function PlushBody({ geo, mats, fur, onSkeleton }: { geo: SaltyGeometry; mats: SaltyMaterials; fur: FurMaterials; onSkeleton: (s: Rig["skeleton"]) => void }) {
+function PlushBody({ geo, fur, onSkeleton }: { geo: SaltyGeometry; fur: FurMaterials; onSkeleton: (s: Rig["skeleton"]) => void }) {
   const parts = useMemo(() => {
     const sk = createSkeleton();
     const { arms } = restPose(sk);
@@ -736,16 +730,8 @@ function PlushBody({ geo, mats, fur, onSkeleton }: { geo: SaltyGeometry; mats: S
       mesh.frustumCulled = false;
       sk.root.add(mesh);
     }
-    ARM_SIDES.forEach((_, arm) => {
-      for (const k of [ARM_BONE.digitB(0), ARM_BONE.digitB(1), ARM_BONE.digitB(2), ARM_BONE.thumbB]) {
-        const claw = new THREE.Mesh(geo.claw, mats.claw);
-        claw.scale.setScalar(PAW_SCALE);
-        claw.position.set(0, k === ARM_BONE.thumbB ? -0.014 : -0.016, -0.003).multiplyScalar(PAW_SCALE);
-        sk.bones[boneOf(arm, k)].add(claw);
-      }
-    });
     return { sk, skeleton, restUpperQ: arms.map((a) => a.upperQ.clone()) };
-  }, [geo, mats, fur]);
+  }, [geo, fur]);
   useLayoutEffect(() => {
     onSkeleton({ bones: parts.sk.bones, restUpperQ: parts.restUpperQ });
     return () => {
@@ -855,13 +841,13 @@ function SaltyModel(props: SaltyProps & { geo: SaltyGeometry }) {
         </group>
       </group>
       {geo.plush ? (
-        <PlushBody geo={geo} mats={mats} fur={fur} onSkeleton={onSkeleton} />
+        <PlushBody geo={geo} fur={fur} onSkeleton={onSkeleton} />
       ) : (
         rig.arms.map((arm) => (
           <group key={arm.side}>
             <group ref={slot(arm, "upper")}>{geo.upper && <FurMesh geometry={geo.upper} fur={fur} />}</group>
             <group ref={slot(arm, "fore")}>{geo.fore && <FurMesh geometry={geo.fore} fur={fur} />}</group>
-            <Paw side={arm.side} geo={geo} mats={mats} fur={fur} rig={arm.paw} />
+            <Paw side={arm.side} geo={geo} fur={fur} rig={arm.paw} />
           </group>
         ))
       )}

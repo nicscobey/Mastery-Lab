@@ -14,7 +14,7 @@
   facts. See `anatomy-bone-levels.md`.
 
 - **Titration and density draw faster on Medium** (`claude/project-thread-l0fwt2`,
-  not live): compare the two pictures and say if the new one is good enough.
+  not live): Nic said yes on Dec 31, with Salty's black fingertip fixed first.
   See `fewer-dots.md`.
 
 Each has a recommended answer in the place named.

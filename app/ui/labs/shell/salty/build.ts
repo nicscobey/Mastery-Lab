@@ -98,7 +98,6 @@ export function buildSaltyGeometry(quality: Quality, furStyle: FurStyle) {
     .translate(tongueAt[0] - HINGE[0], tongueAt[1] - HINGE[1], tongueAt[2] - HINGE[2]);
   const fang = new THREE.ConeGeometry(0.0024, 0.0085, 12);
   const lowerFangGeo = new THREE.ConeGeometry(0.0019, 0.006, 12);
-  const claw = new THREE.ConeGeometry(0.0034, 0.009, 10).rotateX(Math.PI).translate(0, -0.0045, 0);
 
   // Splash goggles (a good safety example): a clear wrap-around lens with a
   // rubber frame along its edges, and a strap round his head.
@@ -115,6 +114,6 @@ export function buildSaltyGeometry(quality: Quality, furStyle: FurStyle) {
     strap: tube(aroundHead(EYE.y + 0.005, 0.03, 0.0065, goggles.ends, Math.PI * 2 - goggles.ends, 48), 0.0034),
   };
   const hit = new THREE.CapsuleGeometry(0.2, 0.42, 4, 12);
-  return { head, jaw, nose, ear, body, plush: plush && { body: plush.body, paws: plush.paws }, jersey: jersey.geometry, layout: jersey.layout, upper, fore, palm, finger1, finger2, thumb1, thumb2, sclera, iris, irisR, cornea, upperLid, lowerLid, mouth, tongue, fang, lowerFang: lowerFangGeo, claw, hit, goggles, splash };
+  return { head, jaw, nose, ear, body, plush: plush && { body: plush.body, paws: plush.paws }, jersey: jersey.geometry, layout: jersey.layout, upper, fore, palm, finger1, finger2, thumb1, thumb2, sclera, iris, irisR, cornea, upperLid, lowerLid, mouth, tongue, fang, lowerFang: lowerFangGeo, hit, goggles, splash };
 }
 export type SaltyGeometry = ReturnType<typeof buildSaltyGeometry>;
