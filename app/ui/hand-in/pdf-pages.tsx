@@ -29,6 +29,9 @@ export function PdfPages({ url, pageCount, label }: { url: string; pageCount: nu
       });
     return () => {
       live = false;
+      // Next keeps a page that was left, and shows it again: a closed PDF can't be drawn, so it's let go and opened anew.
+      setDoc(null);
+      setFailed(false);
       if (task) void task.destroy();
     };
   }, [url]);

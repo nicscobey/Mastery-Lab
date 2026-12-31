@@ -66,6 +66,11 @@ Branch `claude/notes-view`, on `claude/scroll-shadow`. Every slide as the class 
 key as the pages they print on, black and white printing, and a teacher's own page in place of STEMwise's. One
 migration, December 14, 2027, 23:58. `docs/review/notes-view.md`.
 
+# A PDF shows when its page is opened again (Dec 30, 2026): not live
+
+On `claude/pdf-again`. A hand-in opened a second time said "This page didn't load" until a reload; so did a quiz's paper
+with files on it. No migration. Review: `docs/review/pdf-again.md`.
+
 # Small fixes to Notes (Dec 30, 2026): live since Dec 30, `c038dda5`
 
 Branch `claude/notes-small-fixes`, on release 10. Jumps past long slides, the cursor on a long slide, long slides on
