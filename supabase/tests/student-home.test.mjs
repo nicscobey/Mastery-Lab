@@ -233,7 +233,7 @@ test('calendar feed: a 43-character token, only its hash stored, the student\'s 
   assert.ok(quiz.ends_at);
   // Only these keys: no time limit (it would show extra time if the
   // calendar is shared), scores, proficiency, notes or multipliers.
-  assert.deepEqual(Object.keys(quiz).sort(), ['class', 'ends_at', 'id', 'kind', 'period', 'starts_at', 'title']);
+  assert.deepEqual(Object.keys(quiz).sort(), ['class', 'ends_at', 'id', 'kind', 'period', 'starts_at', 'submit_by', 'title']);
   for (const e of f.events) {
     assert.deepEqual(Object.keys(e).filter((k) => /minute|limit|extra|score|pct|percent|proficien|multiplier|note|reason/.test(k)), []);
   }

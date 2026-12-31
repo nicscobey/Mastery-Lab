@@ -1,5 +1,7 @@
 "use client";
 
+import { SubmitWord } from "@/app/ui/submit-by";
+import type { SubmitBy } from "@/lib/submit-by";
 import { EmptyClass } from "@/app/ui/class-start";
 import { BoardProblem } from "@/app/ui/board-problem";
 import { askConfirm } from "@/app/ui/confirm";
@@ -65,6 +67,10 @@ export type BoardActivity = {
   detail: string;
   /** A hand-in with work waiting for a score, and where to grade it. */
   toGrade?: { count: number; href: string };
+  /** Papers still to check in, and where. */
+  toCheckIn?: { count: number; href: string };
+  /** How it's submitted; null for what nobody submits. */
+  submitBy: SubmitBy | null;
   /** Shown to students, to which periods, from when (U1: the eye). */
   visibility: ItemVisibility;
   /** The live periods it's shown to (Undo after hiding gives them back). */
@@ -788,6 +794,8 @@ function UnitSection(props: SectionProps) {
             <WeekTable {...props} onAddDay={() => setAdding({ kind: "heading", position: null })} />
           )}
           {props.view === "list" && shown.activities.length > 0 && (
+            <>
+            {shown.activities.some((a) => a.submitBy) && <ColumnHeads />}
             <ol className="unit-list" {...listDrop("activity", section.activities.map((x) => x.activityId))}>
               {shown.activities.map((a) => {
                 const at = section.activities.findIndex((x) => x.activityId === a.activityId) + 2;
@@ -809,6 +817,7 @@ function UnitSection(props: SectionProps) {
                 );
               })}
             </ol>
+            </>
           )}
           {adding && (adding.position === null || shown.activities.length === 0 || props.view === "week") && (
             <AddForm courseId={props.courseId} unitId={section.id} position={null} kind={adding.kind} onDone={() => setAdding(null)} />
@@ -912,7 +921,7 @@ function ActivityRow(
           setDragged({ kind: "activity", id: a.activityId });
         }}
         onDragEnd={() => setDragged(null)}
-        className={`${a.kind === "heading" ? "unit-heading" : "unit-item"} grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2 text-sm active:cursor-grabbing ${a.kind === "heading" ? "sm:grid-cols-[auto_minmax(0,1fr)_10.5rem_auto_auto]" : "sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto_auto]"} lg:max-xl:grid-cols-[auto_minmax(0,1fr)_7rem_auto_auto] lg:max-xl:gap-x-2 ${
+        className={`${a.kind === "heading" ? "unit-heading" : "unit-item"} grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2 text-sm active:cursor-grabbing ${a.kind === "heading" ? "sm:grid-cols-[auto_minmax(0,1fr)_10.5rem_auto_auto] lg:max-xl:grid-cols-[auto_minmax(0,1fr)_7rem_auto_auto]" : ROW_COLUMNS} lg:max-xl:gap-x-2 ${
           dropLine(over, `row:${a.activityId}`)
         } ${dragged?.id === a.activityId ? "opacity-50" : ""} ${ticked ? "unit-ticked" : ""} ${v.hidden ? "border-dashed" : ""}`}
       >
@@ -987,11 +996,19 @@ function ActivityRow(
                 </Link>
               </>
             )}
+            {a.toCheckIn && (
+              <>
+                {(a.detail || a.toGrade) && " · "}
+                <Link href={a.toCheckIn.href} draggable={false} className="font-semibold whitespace-nowrap text-brand-700 underline underline-offset-2" data-testid="row-to-check-in">
+                  {a.toCheckIn.count} to check in
+                </Link>
+              </>
+            )}
           </span>
         </span>
         {/* Placed on the first line, last column: "order-last" put it after a
             text row's Edit link, on a line of its own. */}
-        <span className={`flex items-center justify-end gap-0.5 sm:col-start-5 sm:row-start-1 ${a.kind === "heading" ? "max-sm:col-start-3 max-sm:row-start-1" : ""}`}>
+        <span className={`flex items-center justify-end gap-0.5 sm:row-start-1 ${a.kind === "heading" ? "sm:col-start-5" : "sm:col-start-6"} ${a.kind === "heading" ? "max-sm:col-start-3 max-sm:row-start-1" : ""}`}>
           {!a.archived && (
             <EyeButton
               state={state}
@@ -1027,14 +1044,23 @@ function ActivityRow(
             }
           />
         </span>
+        {a.kind !== "heading" && (
+          <span className="max-sm:hidden">
+            <SubmitWord by={a.submitBy} heading="Submitted" />
+          </span>
+        )}
         <span className={`text-slate-600 ${a.kind === "heading" ? "max-lg:col-start-2 max-lg:row-start-1 sm:max-lg:col-span-2 lg:text-right" : "col-span-full sm:col-span-1 sm:text-right"}`}>
           {note && a.kind === "heading" ? (
             <span data-testid="heading-dates-text">{headingDates(note.startsOn, note.endsOn)}</span>
-          ) : a.due ? (
+          ) : a.due || a.submitBy ? (
             <>
+              <SubmitWord by={a.submitBy} whole className="text-slate-900 sm:hidden" />
+              {a.due && a.submitBy && <span className="sm:hidden"> · </span>}
+              {a.due && <>
               {a.closes ? (a.due.past ? "Closed " : "Closes ") : a.due.past ? "Was due " : "Due "}
               <LocalTime value={a.due.dueAt} dateOnly />
               {a.due.varies && <span className="block text-xs text-slate-500">dates vary</span>}
+              </>}
             </>
           ) : notes?.present ? (
             <PresentButton href={notes.present} title={a.title} small onBack={notes.answers && (v.hidden || notes.set.answers.length < kit.periods.length) ? () => setGiving("answers") : undefined} />
@@ -1079,6 +1105,21 @@ function ActivityRow(
       <InsertHere label={a.title} onInsert={onInsert} />
       {insertForm}
     </>
+  );
+}
+
+/** A row's columns: what it is, its name, how it's submitted, when it's due, and what moves and shows it. */
+const ROW_COLUMNS = "sm:grid-cols-[auto_minmax(0,1fr)_6.5rem_7.5rem_auto_auto] lg:grid-cols-[auto_minmax(0,1fr)_8.5rem_8.5rem_auto_auto] lg:max-xl:grid-cols-[auto_minmax(0,1fr)_7rem_7rem_auto_auto]";
+
+/** "Submitted" and "Due", once for each unit. Each row says its own to a screen reader. */
+function ColumnHeads() {
+  return (
+    <div aria-hidden="true" className="flex gap-x-3 border-t border-itemline px-4 py-1.5 text-xs font-semibold text-slate-600 max-sm:hidden lg:max-xl:gap-x-2" data-testid="column-heads">
+      <span className="flex-1" />
+      <span className="w-26 lg:w-34 lg:max-xl:w-28">Submitted</span>
+      <span className="w-30 text-right lg:w-34 lg:max-xl:w-28">Due</span>
+      <span className="w-[18.375rem] lg:w-[16.875rem] lg:max-xl:w-[16.625rem]" />
+    </div>
   );
 }
 
@@ -1276,6 +1317,7 @@ function WeekItem(props: SectionProps & { activity: BoardActivity }) {
               {a.due.varies && " · dates vary"}
             </span>
           )}
+          <SubmitWord by={a.submitBy} heading="Submitted" className="block text-xs text-slate-900" />
           {v.hidden && !a.archived && <span className="block text-xs text-slate-500">Hidden from students</span>}
         </span>
         {!a.archived && (

@@ -1,0 +1,282 @@
+// How each assignment is submitted (docs/how-submitted-design.md): online, on
+// paper, either one, or in class. Paper is checked in by the teacher and never
+// becomes Missing by itself; online works as before. Run as the real roles.
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { Session } from './lib/db.mjs';
+import { createAdmin, createCourse, createTeacher, createUser, enrollStudent, linkObserver } from './lib/fixtures.mjs';
+
+let s;
+let admin;
+before(async () => {
+  s = await Session.open('how-submitted');
+  admin = await createAdmin(s);
+});
+after(async () => {
+  await s.close();
+});
+
+const refused = (promise, code, words) =>
+  assert.rejects(promise, (e) => {
+    assert.equal(e.code, code, e.message);
+    if (words) assert.match(e.message, words);
+    return true;
+  });
+const one = async (uid, sql, params = []) => (await s.as(uid, sql, params))[0];
+const hour = 3600_000;
+const at = (ms) => new Date(Date.now() + ms).toISOString();
+const save = (x, settings, item = x.item, uid = x.t) => one(uid, 'select public.save_hand_in($1, $2::jsonb) as r', [item, JSON.stringify(settings)]);
+const check = (uid, aid, rows) => one(uid, 'select public.check_in_papers($1, $2::jsonb)', [aid, JSON.stringify(Object.entries(rows).map(([student_id, got]) => ({ student_id, got })))]);
+const cell = (x, who) => one(x.t, 'select status, submit_by, paper from public.hand_in_cells where hand_in_assignment_id = $1 and student_id = $2', [x.aid, who]);
+const grade = (x, who) => one(x.t, 'select status, grade_pct, late_policy_status, to_grade, past_due from public.hand_in_gradebook_cells where hand_in_assignment_id = $1 and student_id = $2', [x.aid, who]);
+const mine = (x, who) => one(who, 'select status, submit_by, submit_note, paper from public.my_hand_ins where hand_in_assignment_id = $1', [x.aid]);
+const missing = async (x, who) => (await s.as(x.t, 'select 1 from public.student_missing_work where hand_in_assignment_id = $1 and student_id = $2', [x.aid, who])).length;
+const waiting = async (x) => (await one(x.t, 'select waiting from public.papers_to_check_in($1)', [x.c.courseId]))?.waiting ?? 0;
+const ways = async (uid) => Object.fromEntries((await s.as(uid, 'select activity_id, assignment_id, submit_by from public.submit_ways()')).map((r) => [r.assignment_id ?? r.activity_id, r.submit_by]));
+
+/** A hand-in, due an hour ago unless `due` says otherwise, for two students. */
+async function setup({ by = 'online', due = -hour, opens = -48 * hour } = {}) {
+  const t = await createTeacher(s, admin);
+  const c = await createCourse(s, t, 'Chemistry', ['Period 1']);
+  const x = { t, c };
+  x.item = (await one(t, 'select public.new_hand_in($1, null, null, $2) as id', [c.courseId, 'Problem set'])).id;
+  if (by !== 'online') await save(x, { submit_by: by });
+  x.a = await enrollStudent(s, c.periods[0].code, 'ana');
+  x.b = await enrollStudent(s, c.periods[0].code, 'ben');
+  // In the class since before it opened, as real students are.
+  await s.owner(`alter table public.class_enrollment_events disable trigger class_enrollment_events_append_only;
+                 update public.class_enrollment_events set occurred_at = now() - interval '9 days' where class_id = '${c.periods[0].id}';
+                 alter table public.class_enrollment_events enable trigger class_enrollment_events_append_only;`);
+  x.aid = (await one(t, 'select public.assign_hand_in($1, $2, $3, $4) as id', [x.item, c.periods[0].id, at(opens), at(due)])).id;
+  x.act = (await s.owner('select id from public.activities where hand_in_id = $1', [x.item]))[0].id;
+  return x;
+}
+
+const upload = async (uid, aid) => {
+  const path = `${uid}/${aid}/draft/${crypto.randomUUID()}.jpg`;
+  await s.as(uid, "insert into storage.objects (bucket_id, name) values ('hand-ins', $1)", [path]);
+  return path;
+};
+const addPhoto = async (uid, aid) =>
+  one(uid, 'select public.add_hand_in_page($1, $2::jsonb) as id', [aid, JSON.stringify({ kind: 'image', path: await upload(uid, aid), source: 'file', width: 1500, height: 2000, bytes: 1000, sharpness: 200, brightness: 160 })]);
+const handIn = async (uid, aid) => {
+  await addPhoto(uid, aid);
+  return one(uid, 'select public.hand_in_work($1) as r', [aid]);
+};
+
+test('a new hand-in is online, and online ones work as before: Missing by themselves', async () => {
+  const x = await setup();
+  assert.deepEqual(await cell(x, x.a), { status: 'missing', submit_by: 'online', paper: null });
+  assert.equal((await grade(x, x.a)).status, 'missing');
+  assert.equal(await missing(x, x.a), 1);
+  assert.deepEqual(await mine(x, x.a), { status: 'not_started', submit_by: 'online', submit_note: null, paper: null });
+  assert.equal(await waiting(x), 0);
+  await handIn(x.a, x.aid);
+  assert.equal((await cell(x, x.a)).status, 'late');
+  await refused(check(x.t, x.aid, { [x.a]: true }), '22023', /change how it's submitted first/);
+});
+
+test('on paper: never Missing by itself; checked in is handed in; the teacher marks the others', async () => {
+  const x = await setup({ by: 'paper' });
+  assert.deepEqual(await cell(x, x.a), { status: 'not_yet', submit_by: 'paper', paper: null });
+  const g = await grade(x, x.a);
+  assert.deepEqual([g.status, g.grade_pct, g.late_policy_status, g.past_due], ['not_started', null, 'none', true]);
+  assert.equal(await missing(x, x.a), 0);
+  assert.equal(await waiting(x), 2);
+
+  await check(x.t, x.aid, { [x.a]: true });
+  assert.equal((await cell(x, x.a)).status, 'handed_in');
+  assert.equal((await grade(x, x.a)).status, 'score_pending');
+  assert.equal((await grade(x, x.a)).to_grade, false);
+  assert.deepEqual([(await mine(x, x.a)).status, (await mine(x, x.a)).paper], ['handed_in', 'in']);
+  assert.equal(await waiting(x), 1);
+
+  await check(x.t, x.aid, { [x.b]: false });
+  assert.equal((await cell(x, x.b)).status, 'missing');
+  assert.deepEqual([(await grade(x, x.b)).status, (await grade(x, x.b)).late_policy_status], ['missing', 'missing']);
+  assert.equal(await missing(x, x.b), 1);
+  assert.equal((await mine(x, x.b)).paper, 'missing');
+  assert.equal(await waiting(x), 0);
+
+  // Undone: nobody has checked it.
+  await check(x.t, x.aid, { [x.b]: null, [x.a]: null });
+  assert.equal((await cell(x, x.b)).status, 'not_yet');
+  assert.equal(await waiting(x), 2);
+});
+
+test('nobody is marked missing before it is due, their own later time included', async () => {
+  const x = await setup({ by: 'paper', due: 12 * hour });
+  assert.equal(await waiting(x), 2); // Collected at the start of class, before the time itself.
+  await refused(check(x.t, x.aid, { [x.a]: false }), '22023', /isn't due yet/);
+  await check(x.t, x.aid, { [x.a]: true });
+  const y = await setup({ by: 'paper' });
+  await one(y.t, 'select public.set_hand_in_student_due($1, $2, $3)', [y.aid, y.b, at(72 * hour)]);
+  assert.equal(await waiting(y), 1);
+  await refused(check(y.t, y.aid, { [y.a]: false, [y.b]: false }), '22023', /isn't due yet/);
+  assert.equal((await cell(y, y.a)).paper, null); // All or none.
+  const z = await setup({ by: 'paper', due: 72 * hour });
+  assert.equal(await waiting(z), 0);
+});
+
+test('a score typed in Grades says the paper came in; a zero does not', async () => {
+  const x = await setup({ by: 'paper' });
+  const type = (who, set) => one(x.t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: x.act, student_id: who, set }])]);
+  await type(x.a, 90);
+  await type(x.b, 0);
+  assert.equal((await cell(x, x.a)).status, 'handed_in');
+  assert.equal((await mine(x, x.a)).status, 'handed_in');
+  assert.equal((await cell(x, x.b)).status, 'not_yet');
+  assert.equal(await waiting(x), 1);
+  await type(x.a, null);
+  assert.equal((await cell(x, x.a)).status, 'not_yet');
+});
+
+test('no files where it is on paper or in class; what was handed in stays and counts', async () => {
+  const x = await setup({ due: 24 * hour });
+  await handIn(x.a, x.aid);
+  await addPhoto(x.b, x.aid);
+  for (const [by, words] of [['paper', /taking this on paper/], ['class', /done in class/]]) {
+    await save(x, { submit_by: by });
+    await refused(addPhoto(x.b, x.aid), '55000', words);
+    await refused(one(x.b, 'select public.hand_in_work($1)', [x.aid]), '55000', words);
+    await refused(one(x.a, 'select public.start_hand_in_again($1)', [x.aid]), '55000', words);
+    await refused(one(x.b, 'select public.start_hand_in_phone($1)', [x.aid]), '55000', words);
+    assert.equal((await cell(x, x.a)).status, 'handed_in');
+    assert.equal((await grade(x, x.a)).to_grade, true);
+    assert.equal((await mine(x, x.a)).status, 'handed_in');
+  }
+  // Back online: the saved page is still there.
+  await save(x, { submit_by: 'online' });
+  assert.equal((await mine(x, x.b)).status, 'draft');
+  await one(x.b, 'select public.hand_in_work($1)', [x.aid]);
+});
+
+test('either one: a file or a paper; the file is the one that is graded', async () => {
+  const x = await setup({ by: 'either' });
+  assert.equal((await cell(x, x.a)).status, 'not_yet');
+  await handIn(x.a, x.aid);
+  await check(x.t, x.aid, { [x.b]: true });
+  assert.equal((await cell(x, x.a)).status, 'late');
+  assert.equal((await cell(x, x.b)).status, 'handed_in');
+  assert.equal(await waiting(x), 0);
+  // Marked missing first, then handed in online.
+  const y = await setup({ by: 'either' });
+  await check(y.t, y.aid, { [y.a]: false });
+  assert.equal((await cell(y, y.a)).status, 'missing');
+  await handIn(y.a, y.aid);
+  assert.equal((await cell(y, y.a)).status, 'late');
+});
+
+test('in class: nothing to submit, never missing, nothing to check in', async () => {
+  const x = await setup({ by: 'class' });
+  assert.equal((await cell(x, x.a)).status, 'not_yet');
+  assert.equal((await grade(x, x.a)).status, 'not_started');
+  assert.equal(await waiting(x), 0);
+  await refused(check(x.t, x.aid, { [x.a]: true }), '22023', /change how it's submitted first/);
+});
+
+test('papers already checked in keep counting: it can turn to Either one, not to online', async () => {
+  const x = await setup({ by: 'paper' });
+  await check(x.t, x.aid, { [x.a]: true });
+  for (const by of ['online', 'class']) await refused(save(x, { submit_by: by }), '22023', /choose Either one/);
+  await save(x, { submit_by: 'either' });
+  assert.equal((await cell(x, x.a)).status, 'handed_in');
+  await refused(one(x.t, 'select public.remove_hand_in($1)', [x.item]), '23514', /archive it instead/);
+  await refused(one(x.t, "select public.unassign_period('handin', $1)", [x.aid]), '23503', /started this/);
+  assert.equal((await s.owner("select private.work_started('handin', $1, $2) as w", [x.aid, x.a]))[0].w.done, true);
+});
+
+test('only the class teacher checks papers in, and only for their own students; a student sees only their own', async () => {
+  const x = await setup({ by: 'paper' });
+  const y = await setup({ by: 'paper' });
+  await refused(check(y.t, x.aid, { [x.a]: true }), '42501');
+  await refused(check(x.t, x.aid, { [y.a]: true }), '42501');
+  await refused(check(x.a, x.aid, { [x.a]: true }), '42501');
+  await refused(s.as(x.a, "insert into public.hand_in_papers (assignment_id, class_id, teacher_id, student_id, got) values ($1, $2, $3, $4, true)", [x.aid, x.c.periods[0].id, x.t, x.a]), '42501');
+  await check(x.t, x.aid, { [x.a]: true, [x.b]: true });
+  assert.equal((await s.as(x.a, 'select student_id from public.hand_in_papers')).length, 1);
+  assert.equal((await s.as(y.t, 'select student_id from public.hand_in_papers')).length, 0);
+  assert.equal((await s.as(y.t, 'select * from public.papers_to_check_in($1)', [x.c.courseId])).length, 0);
+  await refused(one(y.t, 'select public.set_submit_by($1, $2)', [[x.item], 'either']), '42501');
+  await refused(save(x, { submit_by: 'post' }), '22023');
+});
+
+test('several at once: all or none', async () => {
+  const x = await setup();
+  const other = (await one(x.t, 'select public.new_hand_in($1, null, null, $2) as id', [x.c.courseId, 'Second'])).id;
+  assert.equal((await one(x.t, 'select public.set_submit_by($1, $2) as n', [[x.item, other], 'paper'])).n, 2);
+  await check(x.t, x.aid, { [x.a]: true });
+  await refused(one(x.t, 'select public.set_submit_by($1, $2)', [[other, x.item], 'online']), '22023', /Problem set/);
+  const rows = await s.owner('select submit_by from public.hand_ins where id = any ($1)', [[x.item, other]]);
+  assert.deepEqual(rows.map((r) => r.submit_by), ['paper', 'paper']);
+});
+
+test('a copy keeps how it is submitted and where it goes; the page tells a student who has it open', async () => {
+  const x = await setup();
+  const version = async () => (await one(x.a, "select public.reading_version('handin', $1) as v", [x.aid])).v;
+  const before = await version();
+  await save(x, { submit_by: 'paper', submit_note: '  The tray by the door ' });
+  assert.notEqual(await version(), before);
+  assert.equal((await mine(x, x.a)).submit_note, 'The tray by the door');
+  const [{ id }] = await s.owner('select private.copy_hand_in($1, $2, null, null, null) as id', [x.item, x.c.courseId]);
+  assert.deepEqual((await s.owner('select submit_by, submit_note from public.hand_ins where id = $1', [id]))[0], { submit_by: 'paper', submit_note: 'The tray by the door' });
+  await save(x, { submit_by: 'online', submit_note: null });
+  assert.equal(await version(), before);
+});
+
+test('submit_ways: a teacher sees all of theirs, a student what they were given, an observer the student they follow', async () => {
+  const x = await setup({ by: 'paper' });
+  const y = await setup({ by: 'class' });
+  assert.deepEqual(await ways(x.t), { [x.act]: 'paper' });
+  assert.deepEqual(await ways(x.a), { [x.aid]: 'paper' });
+  assert.deepEqual(await ways(y.a), { [y.aid]: 'class' });
+  const observer = await createUser(s, 'observer');
+  assert.deepEqual(await ways(observer), {});
+  await linkObserver(s, observer, x.a);
+  assert.deepEqual(await ways(observer), { [x.aid]: 'paper' });
+  await one(y.t, 'select public.set_hand_in_assignment_archived($1, true)', [y.aid]);
+  assert.deepEqual(await ways(y.a), {});
+  const unit = (await s.owner('insert into public.units (course_id, teacher_id, title, position, hidden) values ($1, $2, $3, 1, true) returning id', [x.c.courseId, x.t, 'Later']))[0].id;
+  await s.owner('update public.activities set unit_id = $1 where id = $2', [unit, x.act]);
+  assert.deepEqual(await ways(x.a), {});
+});
+
+test("an observer's lists: checked in is done, not checked in isn't missing, marked missing is", async () => {
+  const state = async (x, who) => (await s.owner('select state from private.student_work($1, $2) where id = $3', [who, [x.c.periods[0].id], x.aid]))[0].state;
+  const x = await setup({ by: 'paper' });
+  assert.equal(await state(x, x.a), 'open');
+  await check(x.t, x.aid, { [x.a]: true, [x.b]: false });
+  assert.equal(await state(x, x.a), 'done');
+  assert.equal(await state(x, x.b), 'past_due');
+  const y = await setup({ by: 'class' });
+  assert.equal(await state(y, y.a), 'done');
+  const z = await setup();
+  assert.equal(await state(z, z.a), 'past_due');
+});
+
+test('a quiz with an answer on paper that the teacher collects is online and on paper; with photos of it, online', async () => {
+  const x = await setup();
+  const make = async (type, spec) => {
+    const { id } = await one(x.t, "select public.create_test($1, null, 'Quiz', 'quiz') as id", [x.c.courseId]);
+    await one(x.t, 'select public.create_test_spec_question($1, null, $2, $3, $4::jsonb, null, 2) as id', [id, type, 'Draw it.', JSON.stringify(spec)]);
+    await s.as(x.t, 'select public.publish_test($1)', [id]);
+    const { id: placed } = await one(x.t, "select public.assign_test($1, $2, now() - interval '1 hour', now() + interval '1 day', true, '{}', 'on_submit', true) as id", [id, x.c.periods[0].id]);
+    return { id, placed };
+  };
+  const paper = await make('paper', { how: 'paper' });
+  const file = await make('paper', { how: 'file', file_types: ['pdf'] });
+  const written = await make('written', { min: 5, max: null, spell: true });
+  assert.deepEqual(await ways(x.a), { [paper.placed]: 'both' });
+  assert.deepEqual(Object.values(await ways(x.t)), ['both']);
+  await s.owner('update public.assessments set paper_upload_minutes = 10 where id = $1', [paper.id]);
+  assert.deepEqual(await ways(x.a), {});
+  assert.ok(file.placed && written.placed);
+});
+
+test("a phone's calendar is told how each one is submitted", async () => {
+  const x = await setup({ by: 'paper', due: 24 * hour });
+  const { token } = await one(x.a, 'select public.make_calendar_feed() as token');
+  const feed = (await s.owner('select public.calendar_feed($1) as f', [token]))[0].f;
+  assert.equal(JSON.stringify(feed).includes('"submit_by": "paper"') || JSON.stringify(feed).includes('"submit_by":"paper"'), true);
+});

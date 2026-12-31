@@ -3,6 +3,7 @@
 // student's browser (their local days). Unit-tested in
 // lib/test/home-calendar.test.ts.
 
+import type { SubmitBy } from "@/lib/submit-by";
 import { addDays, startOfDay, startOfWeek } from "@/lib/student-home";
 
 export type CalendarStatus = {
@@ -23,6 +24,7 @@ export type CalendarItem = {
   /** Quizzes and tests (shown in bold on the day they open). */
   bold: boolean;
   status: CalendarStatus;
+  submitBy: SubmitBy;
 };
 
 type HomeworkRow = {
@@ -36,6 +38,9 @@ type HomeworkRow = {
   finished: boolean;
   late?: boolean;
   excused?: boolean;
+  submitBy: SubmitBy;
+  /** On paper, and not checked in or marked missing by the teacher. */
+  unchecked?: boolean;
   page: string;
 };
 
@@ -49,6 +54,7 @@ type TestRow = {
   status: "upcoming" | "open" | "in_progress" | "submitted" | "closed";
   excused?: boolean;
   opensAt: string;
+  submitBy: SubmitBy;
   href: string;
 };
 
@@ -59,10 +65,14 @@ export const timeText = (iso: string) =>
     minute: "2-digit",
   });
 
+/** Past due on paper: the teacher may have it already. */
+export const NOT_CHECKED = "Not checked in yet";
+
 /** Done, Late (handed in after the due time), Missing (past due, not done), or the due time. */
-export function homeworkStatus(h: Pick<HomeworkRow, "dueAt" | "finished" | "late" | "excused">, now: Date): CalendarStatus {
+export function homeworkStatus(h: Pick<HomeworkRow, "dueAt" | "finished" | "late" | "excused" | "unchecked"> & { submitBy?: SubmitBy }, now: Date): CalendarStatus {
   if (h.excused) return { word: "Excused", tone: "done" };
   if (h.finished) return h.late ? { word: "Late", tone: "late" } : { word: "Done", tone: "done" };
+  if (h.dueAt && Date.parse(h.dueAt) < now.getTime() && h.unchecked) return h.submitBy === "class" ? { word: "Done", tone: "done" } : { word: NOT_CHECKED, tone: "due" };
   if (h.dueAt && Date.parse(h.dueAt) < now.getTime()) return { word: "Missing", tone: "missing" };
   return { word: h.dueAt ? timeText(h.dueAt) : "", tone: "due" };
 }
@@ -91,6 +101,7 @@ export function calendarItems(homework: HomeworkRow[], tests: TestRow[], now: Da
       at: h.dueAt,
       href: h.page,
       bold: false,
+      submitBy: h.submitBy,
       status: homeworkStatus(h, now),
     });
   }
@@ -105,6 +116,7 @@ export function calendarItems(homework: HomeworkRow[], tests: TestRow[], now: Da
       at: t.opensAt,
       href: t.href,
       bold: true,
+      submitBy: t.submitBy,
       status: testStatus(t),
     });
   }

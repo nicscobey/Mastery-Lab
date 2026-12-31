@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { EmptyLine, HomePanel, RowList } from "@/app/ui/home/panels";
 import { ObservedSubPage } from "@/app/ui/observers/observed-page";
-import { ComingRow } from "@/app/ui/observers/observer-home";
+import { ComingRow, SubmitHeading } from "@/app/ui/observers/observer-home";
 import { PageSkeleton } from "@/app/ui/page-top";
 import { getObservedWork, splitDue, type FamilyDueItem } from "@/lib/family";
 
@@ -39,10 +39,13 @@ async function Rows({ items, studentId, none }: { items: FamilyDueItem[]; studen
   if (items.length === 0) return <EmptyLine>{none}</EmptyLine>;
   const work = new Map((await getObservedWork(studentId)).map((w) => [w.id, w]));
   return (
+    <>
+    <SubmitHeading />
     <RowList>
       {items.map((d) => (
         <ComingRow key={`${d.kind}:${d.id}`} d={d} work={work} studentId={studentId} />
       ))}
     </RowList>
+    </>
   );
 }

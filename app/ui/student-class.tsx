@@ -15,10 +15,11 @@ import { primaryButtonClass } from "@/app/ui/form-styles";
 import { EndedClassHeader } from "@/app/ui/student-ended-class";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { LocalTime } from "@/app/ui/local-time";
-import { AssignmentRow, KindLabel, ROW_LINK, ResourceRow, SkillChip, assignmentAction, studentSkillsPath, workLine } from "@/app/ui/student-work";
+import { AssignmentRow, KindLabel, ROW_LINK, ResourceRow, SkillChip, SubmitHead, assignmentAction, studentSkillsPath, workLine } from "@/app/ui/student-work";
 import { openUnitId, skillsWord } from "@/lib/student-pages";
 import type { StudentAssignment, StudentCourse, StudentNoteItem, StudentResourceItem, StudentUpcomingItem } from "@/lib/student-pages-data";
 import { unitGroups, type UnitGroup } from "@/lib/student-units";
+import { SubmitWord } from "@/app/ui/submit-by";
 import { statusWord, upNext } from "@/lib/student-unit-page";
 import { fileKindText, fileSizeText } from "@/lib/rich-render";
 import { siteName, unitFilePath } from "@/lib/unit-links";
@@ -146,6 +147,7 @@ export function UnitWork({
             <StudentWeek g={g} />
           ) : (
           <ul className="unit-list">
+            {g.assignments.length > 0 && <SubmitHead />}
             {[
               ...g.assignments.map((a) => ({ position: a.position, key: `a:${a.id}`, row: <AssignmentRow key={`a:${a.id}`} a={a} showClass={false} /> })),
               ...g.resources.map((r) => ({ position: r.position, key: `r:${r.id}`, row: <ResourceRow key={`r:${r.id}`} r={r} /> })),
@@ -405,7 +407,7 @@ function WeekCell({ t }: { t: WeekThing }) {
         {a.title}
       </Link>
       <span className="block text-xs text-slate-500">
-        {a.kind === "practice" ? "Practice" : a.kind === "lab" ? labWord(a.lab?.labId) : a.kind === "video" ? "Video" : a.test?.kind === "quiz" ? "Quiz" : "Test"}
+        {a.kind === "practice" ? "Practice" : a.kind === "lab" ? labWord(a.lab?.labId) : a.kind === "video" ? "Video" : a.kind === "handin" ? "Hand-in" : a.test?.kind === "quiz" ? "Quiz" : "Test"}
         {a.dueAt && (
           <>
             {" · due "}
@@ -414,6 +416,7 @@ function WeekCell({ t }: { t: WeekThing }) {
         )}
         {word && <span className={word === "Done" ? "text-accent-700" : word === "Late" ? "words-late" : word === "Missing" ? "text-amber-700" : ""}> · {word}</span>}
       </span>
+      <SubmitWord by={a.submitBy} whole className="block text-xs text-navy" />
     </li>
   );
 }
@@ -554,11 +557,14 @@ function UpNextRow({ a }: { a: StudentAssignment }) {
         </p>
         <FullScreenNote required={a.fullScreen} className="mt-0.5" />
       </div>
-      <StartIfAble required={a.fullScreen}>
-        <Link href={action.href} className={`relative z-10 ${primaryButtonClass}`}>
-          {action.label === "Practice" || action.label === "Resume" ? "Keep going" : action.label}
-        </Link>
-      </StartIfAble>
+      <SubmitWord by={a.submitBy} whole className="text-sm text-slate-900 sm:w-44" />
+      <span className="sm:flex sm:min-w-32 sm:justify-end">
+        <StartIfAble required={a.fullScreen}>
+          <Link href={action.href} className={`relative z-10 ${primaryButtonClass}`}>
+            {action.label === "Practice" || action.label === "Resume" ? "Keep going" : action.label}
+          </Link>
+        </StartIfAble>
+      </span>
     </li>
   );
 }

@@ -12,7 +12,7 @@ const now = d(19, 10);
 
 const work = (o: Partial<DatedWork>): DatedWork => ({
   kind: "test", activityId: "a", itemId: "i", assignmentId: "x", courseId: "c", course: "Chemistry", periodId: "p1", period: "Period 1", title: "Moles quiz",
-  testKind: "quiz", opensAt: iso(19, 9), dueAt: iso(19, 11), testDueAt: iso(19, 11), own: [], questions: 12, total: 27, done: 5, working: 20, left: null, ...o,
+  testKind: "quiz", opensAt: iso(19, 9), dueAt: iso(19, 11), testDueAt: iso(19, 11), own: [], questions: 12, total: 27, done: 5, working: 20, left: null, submitBy: "online", ...o,
 });
 const period = (o: Partial<DayPeriod>): DayPeriod => ({ courseId: "c", course: "Chemistry", periodId: "p1", period: "Period 1", students: 27, hasTimes: true, meets: true, startsAt: iso(19, 9), endsAt: iso(19, 10), ...o });
 

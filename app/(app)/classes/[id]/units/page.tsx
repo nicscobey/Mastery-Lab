@@ -1,3 +1,4 @@
+import { getPapersToCheckIn, getSubmitWays } from "@/lib/submit-ways-data";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -58,11 +59,11 @@ async function Units({ courseId, kind, view }: { courseId: string; kind: KindGro
     return (
       <div className="space-y-6">
         <ClassHeader content={content} tab="units" />
-        <ClosedUnits course={content.course} sections={boardSections(content, new Date(), {}, new Map())} canCopy={access.canChangeSettings} />
+        <ClosedUnits course={content.course} sections={boardSections(content, new Date(), {}, new Map(), { ways: await getSubmitWays() })} canCopy={access.canChangeSettings} />
       </div>
     );
   }
-  const [gradeCategories, toGrade, dues, { classes: sources, last }, dismissed, bones] = await Promise.all([
+  const [gradeCategories, toGrade, dues, { classes: sources, last }, dismissed, bones, ways, toCheckIn] = await Promise.all([
     categories,
     getWorkToGrade(),
     getCanvasDues(courseId),
@@ -70,12 +71,14 @@ async function Units({ courseId, kind, view }: { courseId: string; kind: KindGro
     access.canChangeSettings ? getCopyChoices(courseId) : { classes: [], last: null },
     getHomeDismissals(),
     access.canEdit && content.labs.some((l) => usesBoneList(l.labId) && !l.archived) ? classBones(courseId) : null,
+    getSubmitWays(),
+    getPapersToCheckIn(courseId),
   ]);
   if (!access.canEdit) {
     return (
       <div className="space-y-6">
         <ClassHeader content={content} tab="units" />
-        <UnitsList sections={boardSections(content, new Date(), waitingBy(toGrade ?? [], "activityId"), dues)} />
+        <UnitsList sections={boardSections(content, new Date(), waitingBy(toGrade ?? [], "activityId"), dues, { ways, toCheckIn })} />
       </div>
     );
   }
@@ -87,7 +90,7 @@ async function Units({ courseId, kind, view }: { courseId: string; kind: KindGro
       <UndescribedPictures courseId={courseId} skills={content.skills} />
       <ToastProvider>
         <UnitsBoard
-          sections={boardSections(content, new Date(), waitingBy(toGrade ?? [], "activityId"), dues)}
+          sections={boardSections(content, new Date(), waitingBy(toGrade ?? [], "activityId"), dues, { ways, toCheckIn })}
           initialView={view}
           boneList={bones && { list: bones.list, size: sizeSays(sizeOf(bones.list)), canChange: access.canChangeSettings }}
           setup={{

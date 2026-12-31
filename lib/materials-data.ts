@@ -9,6 +9,7 @@ import { editClassNewsPath, questionEditPath, rubricPath, skillPath, testPath, v
 import { readRubric } from "@/lib/rubric";
 import { rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
+import { getSubmitWays } from "@/lib/submit-ways-data";
 import { isNoteKind } from "@/lib/unit-notes";
 import { shownKind } from "@/lib/lessons/kind";
 
@@ -30,7 +31,7 @@ export async function getMaterials(content: ClassContent, access: Pick<ClassAcce
   const skillsOf = new Map(content.activities.map((a) => [a.activityId, a.skillIds.length]));
   const label = new Map(content.periods.map((p) => [p.id, p.label]));
 
-  const rows = boardSections(content, now, {}, dues).flatMap((s): Material[] => [
+  const rows = boardSections(content, now, {}, dues, { ways: await getSubmitWays() }).flatMap((s): Material[] => [
     ...s.activities.map((a): Material => {
       const flagged = a.kind === "resource" || isNoteKind(a.kind);
       const mark = content.marks[a.activityId];
@@ -53,6 +54,7 @@ export async function getMaterials(content: ClassContent, access: Pick<ClassAcce
           unit: s.id === null ? null : { title: s.title, visibility: s.visibility, showsAt: s.showsAt },
         }),
         due: a.due && { at: a.due.dueAt, varies: a.due.varies, past: a.due.past, closes: a.closes === true },
+        submitBy: a.submitBy,
         changedAt: mark?.changedAt ?? now.toISOString(),
         inside: a.kind === "resource" || a.kind === "text" || a.kind === "link" || a.kind === "file" ? (a.searchText ?? null) : null,
         ...(a.notes?.made && { made: true as const }),

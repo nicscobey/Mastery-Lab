@@ -4,12 +4,14 @@ import { KindTag } from "@/app/ui/kind-tag";
 import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { LocalTime } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
+import { SubmitWord } from "@/app/ui/submit-by";
 import { myLabAction, myLabProgressText } from "@/lib/lab-grades";
 import { labPageHref, labRunHref } from "@/lib/labs/registry";
 import type { StudentAssignment, StudentResourceItem, StudentSkill, StudentTest } from "@/lib/student-pages-data";
 import { studentHandInPath, studentResourcePath, studentTestPath, studentVideoPath } from "@/lib/paths";
 import { questionsLabel, scoreText } from "@/lib/video-questions";
 import { formatTime, lengthLabel, VIDEO_STATUS_LABELS } from "@/lib/videos";
+import { takesFiles, type SubmitBy } from "@/lib/submit-by";
 import { SKILL_STATE_WORDS, skillsWord } from "@/lib/student-pages";
 import { statusWord } from "@/lib/student-unit-page";
 import { isLesson } from "@/lib/lessons/kind";
@@ -41,6 +43,28 @@ function LinkedResources({ a }: { a: StudentAssignment }) {
 export const ROW_LINK =
   "block truncate font-semibold text-slate-900 hover:underline after:absolute after:inset-0 after:content-['']";
 
+/** How it's submitted: its own column under SubmitHead, or in whole words where a row wraps. */
+function SubmitCell({ by }: { by: SubmitBy }) {
+  return (
+    <span className="relative z-10 text-sm text-slate-900 lg:w-32">
+      <SubmitWord by={by} className="max-lg:hidden" />
+      <SubmitWord by={by} whole className="lg:hidden" />
+    </span>
+  );
+}
+
+/** The heading over that column (hidden where rows wrap). */
+export function SubmitHead() {
+  return (
+    <li className="flex gap-x-4 px-5 py-1.5 text-xs font-semibold text-slate-600 max-lg:hidden" aria-hidden="true" data-testid="submit-head">
+      <span className="flex-1" />
+      <span className="w-32">Submit</span>
+      <span className="w-60" />
+      <span className="w-32" />
+    </li>
+  );
+}
+
 /** A resource in a unit: something to read, never due (R3). */
 export function ResourceRow({ r }: { r: StudentResourceItem }) {
   return (
@@ -68,6 +92,8 @@ export function assignmentAction(a: StudentAssignment) {
   if (a.kind === "handin") {
     const page = studentHandInPath(a.id);
     const h = a.handIn;
+    // On paper or in class there's nothing to add here: the page says what to do.
+    if (!takesFiles(a.submitBy) || h?.paper === "in") return { label: "See details", href: page, page };
     if (h?.status === "handed_in") return { label: "See what you handed in", href: page, page };
     if (h?.status === "draft") return { label: "Finish handing in", href: page, page };
     return { label: "Hand in", href: page, page };
@@ -114,10 +140,13 @@ export function handInLine(a: StudentAssignment) {
   const h = a.handIn;
   if (!h) return "Hand-in";
   if (h.status === "handed_in") {
+    if (h.paper === "in" && h.pageCount === null) return "Handed in on paper";
     const pages = h.pageCount === null ? "" : ` · ${h.pageCount} ${h.pageCount === 1 ? "page" : "pages"}`;
     return `${h.late ? "Handed in late" : "Handed in"}${pages}`;
   }
-  if (h.status === "draft") return `${h.draftPages} ${h.draftPages === 1 ? "page" : "pages"} saved, not handed in`;
+  if (a.submitBy === "class") return "Nothing to submit";
+  if (a.awaiting) return "Not checked in yet";
+  if (h.status === "draft" && takesFiles(a.submitBy)) return `${h.draftPages} ${h.draftPages === 1 ? "page" : "pages"} saved, not handed in`;
   return "Not handed in";
 }
 
@@ -158,26 +187,27 @@ export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; s
         </p>
         {a.state === "open" && <FullScreenNote required={a.fullScreen} className="mt-0.5" />}
       </div>
-      <div className="flex w-44 items-center gap-2">
+      <SubmitCell by={a.submitBy} />
+      <div className="flex w-28 lg:w-24 items-center gap-2">
         <div className="flex-1">
           <ProgressBar value={pct} label={`${a.title}: ${pct}%, ${skillsLine(a)}`} />
         </div>
         {pct > 0 && <span className="text-xs text-slate-600 tabular-nums" data-testid="practice-pct">{pct}%</span>}
       </div>
-      <span className="w-36 text-sm text-slate-600 tabular-nums" data-testid="practice-progress">
+      <span className="w-36 lg:w-32 text-sm text-slate-600 tabular-nums" data-testid="practice-progress">
         {a.state === "open" && statusWord(a) === "Not started" ? "Not started" : skillsLine(a)}
       </span>
       {a.state === "done" ? (
-        <span className="relative z-10 w-24 text-right text-sm font-medium text-accent-700">
+        <span className="relative z-10 w-24 text-right lg:w-32 text-sm font-medium text-accent-700">
           Done{a.mode === "graded" && a.gradePct !== null ? ` · ${Math.round(a.gradePct)}%` : ""}
         </span>
       ) : a.state === "past_due" ? (
-        <span className="relative z-10 w-24 text-right text-sm font-medium text-amber-700" data-testid="status-word">
+        <span className="relative z-10 w-24 text-right lg:w-32 text-sm font-medium text-amber-700" data-testid="status-word">
           {statusWord(a)}
         </span>
       ) : (
         <StartIfAble required={a.fullScreen}>
-          <Link href={action.href} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 underline underline-offset-2">
+          <Link href={action.href} className="relative z-10 w-24 text-right lg:w-32 text-sm font-semibold text-brand-700 underline underline-offset-2">
             {action.label} &rarr;
           </Link>
         </StartIfAble>
@@ -233,13 +263,14 @@ function LabRow({
           )}
         </p>
       </div>
-      <span className="relative z-10 w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{workLine(a)}</span>
+      <SubmitCell by={a.submitBy} />
+      <span className="relative z-10 w-[17rem] max-w-full lg:w-60 text-sm text-slate-600 tabular-nums">{workLine(a)}</span>
       {shown.kind === "done" ? (
-        <span className="relative z-10 min-w-24 text-right text-sm font-medium text-accent-700">{shown.text}</span>
+        <span className="relative z-10 min-w-24 text-right lg:w-32 text-sm font-medium text-accent-700">{shown.text}</span>
       ) : shown.kind === "past_due" ? (
-        <span className="relative z-10 w-24 text-right text-sm font-medium text-amber-700">{shown.text}</span>
+        <span className="relative z-10 w-24 text-right lg:w-32 text-sm font-medium text-amber-700">{shown.text}</span>
       ) : (
-        <Link href={action.href} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 underline underline-offset-2">
+        <Link href={action.href} className="relative z-10 w-24 text-right lg:w-32 text-sm font-semibold text-brand-700 underline underline-offset-2">
           {action.label} &rarr;
         </Link>
       )}
@@ -279,14 +310,15 @@ function HandInRow({ a, action, showClass }: { a: StudentAssignment; action: Ret
           )}
         </p>
       </div>
-      <span className="w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{handInLine(a)}</span>
+      <SubmitCell by={a.submitBy} />
+      <span className="w-[17rem] max-w-full lg:w-60 text-sm text-slate-600 tabular-nums">{handInLine(a)}</span>
       {a.state === "done" ? (
-        <Link href={action.page} className="min-w-24 text-right text-sm font-medium text-accent-700 hover:text-accent-800">
-          Handed in
+        <Link href={action.page} className="min-w-24 text-right lg:w-32 text-sm font-medium text-accent-700 hover:text-accent-800">
+          {a.handIn?.status === "handed_in" ? "Handed in" : "Done"}
         </Link>
       ) : (
-        <Link href={action.href} className="min-w-24 text-right text-sm font-semibold text-brand-700 underline underline-offset-2">
-          {a.state === "past_due" ? "Past due · hand in" : action.label} &rarr;
+        <Link href={action.href} className="min-w-24 text-right lg:w-32 text-sm font-semibold text-brand-700 underline underline-offset-2">
+          {a.state === "past_due" && takesFiles(a.submitBy) ? "Past due · hand in" : action.label} &rarr;
         </Link>
       )}
     </li>
@@ -311,13 +343,14 @@ function VideoRow({ a, action, showClass }: { a: StudentAssignment; action: Retu
           )}
         </p>
       </div>
-      <span className="relative z-10 w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{videoLine(a)}</span>
+      <SubmitCell by={a.submitBy} />
+      <span className="relative z-10 w-[17rem] max-w-full lg:w-60 text-sm text-slate-600 tabular-nums">{videoLine(a)}</span>
       {a.state === "done" ? (
-        <Link href={action.page} className="relative z-10 min-w-24 text-right text-sm font-medium text-accent-700 hover:text-accent-800">
+        <Link href={action.page} className="relative z-10 min-w-24 text-right lg:w-32 text-sm font-medium text-accent-700 hover:text-accent-800">
           {a.video?.excused && !a.video.finished ? "Excused" : a.video && a.video.questionsTotal > 0 ? "Finished" : "Watched"}
         </Link>
       ) : (
-        <Link href={action.href} className="relative z-10 min-w-24 text-right text-sm font-semibold text-brand-700 underline underline-offset-2">
+        <Link href={action.href} className="relative z-10 min-w-24 text-right lg:w-32 text-sm font-semibold text-brand-700 underline underline-offset-2">
           {a.state === "past_due" ? "Past due · watch" : action.label} &rarr;
         </Link>
       )}
@@ -354,13 +387,14 @@ function TestRow({
           )}
         </p>
       </div>
-      <span className="relative z-10 w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{testLine(t)}</span>
+      <SubmitCell by={a.submitBy} />
+      <span className="relative z-10 w-[17rem] max-w-full lg:w-60 text-sm text-slate-600 tabular-nums">{testLine(t)}</span>
       {t.anotherAttempt ? (
-        <Link href={action.href} className="relative z-10 min-w-24 text-right text-sm font-semibold text-brand-700 underline underline-offset-2" data-testid="test-another-attempt">
+        <Link href={action.href} className="relative z-10 min-w-24 text-right lg:w-32 text-sm font-semibold text-brand-700 underline underline-offset-2" data-testid="test-another-attempt">
           {action.label} &rarr;
         </Link>
       ) : t.status === "submitted" ? (
-        <Link href={action.page} className="relative z-10 min-w-24 text-right text-sm font-medium text-accent-700 hover:text-accent-800">
+        <Link href={action.page} className="relative z-10 min-w-24 text-right lg:w-32 text-sm font-medium text-accent-700 hover:text-accent-800">
           {t.toTake?.opensAt ? (
             <>
               Attempt {t.toTake.attempt} opens <LocalTime value={t.toTake.opensAt} />
@@ -370,13 +404,13 @@ function TestRow({
             : "Submitted"}
         </Link>
       ) : t.status === "closed" ? (
-        <span className="relative z-10 w-24 text-right text-sm font-medium text-amber-700">Closed</span>
+        <span className="relative z-10 w-24 text-right lg:w-32 text-sm font-medium text-amber-700">Closed</span>
       ) : t.status === "upcoming" ? (
-        <span className="relative z-10 min-w-24 text-right text-sm text-slate-600">
+        <span className="relative z-10 min-w-24 text-right lg:w-32 text-sm text-slate-600">
           Opens <LocalTime value={t.opensAt} />
         </span>
       ) : (
-        <Link href={action.href} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 underline underline-offset-2">
+        <Link href={action.href} className="relative z-10 w-24 text-right lg:w-32 text-sm font-semibold text-brand-700 underline underline-offset-2">
           {action.label} &rarr;
         </Link>
       )}

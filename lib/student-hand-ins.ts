@@ -8,6 +8,7 @@ import { filesFor } from "@/lib/content-files-data";
 import type { FileMap } from "@/lib/rich-render";
 import { plainToRichText } from "@/lib/rich-text";
 import { readRubric, rowPoints, type RowPoints, type Rubric } from "@/lib/rubric";
+import { submitChoiceOf, type PaperState, type SubmitChoice } from "@/lib/submit-by";
 import { createClient } from "@/lib/supabase/server";
 
 // A student's hand-in page (docs/hand-in-grader-calendar-design.md, Part 1):
@@ -94,6 +95,10 @@ export type MyHandIn = {
   sharpness: Sharpness;
   /** What the teacher takes. */
   fileTypes: FileType[];
+  /** How it's submitted, where a paper goes, and whether the teacher has it. */
+  submitBy: SubmitChoice;
+  submitNote: string | null;
+  paper: PaperState;
   opensAt: string;
   dueAt: string | null;
   /** The last time to hand in (null: any time). */
@@ -123,7 +128,7 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
   const supabase = await createClient();
   const { data: row, error } = await supabase
     .from("my_hand_ins")
-    .select("hand_in_assignment_id, course_id, title, instructions, instructions_html, points, rubric, rubric_look, photo_sharpness, opens_at, effective_due_at, close_at, status, excused, file_types")
+    .select("hand_in_assignment_id, course_id, title, instructions, instructions_html, points, rubric, rubric_look, photo_sharpness, opens_at, effective_due_at, close_at, status, excused, file_types, submit_by, submit_note, paper")
     .eq("hand_in_assignment_id", assignmentId)
     .maybeSingle();
   if (error) throw new Error("Could not load this hand-in.");
@@ -174,6 +179,9 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
     selfScoring: readSelfScoring(self.data),
     sharpness: row.photo_sharpness as Sharpness,
     fileTypes: cleanFileTypes(row.file_types) ?? FIRST_FILE_TYPES,
+    submitBy: submitChoiceOf(row.submit_by),
+    submitNote: (row.submit_note as string | null) ?? null,
+    paper: (row.paper as PaperState) ?? null,
     opensAt: row.opens_at as string,
     dueAt: (row.effective_due_at as string | null) ?? null,
     closeAt: (row.close_at as string | null) ?? null,

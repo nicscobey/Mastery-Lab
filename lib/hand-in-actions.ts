@@ -10,6 +10,7 @@ import { plainError, type HandInResult } from "@/lib/hand-in/errors";
 import { cleanFileTypes, type FileType } from "@/lib/hand-in/settings";
 import { classUnitsPath, handInPath } from "@/lib/paths";
 import type { RubricUse } from "@/lib/rubric";
+import type { SubmitChoice } from "@/lib/submit-by";
 import { createClient } from "@/lib/supabase/server";
 import { assignTo, checkPeriodWho, type PeriodWho } from "@/lib/who-assign";
 
@@ -52,6 +53,9 @@ export type HandInSettings = {
   rubric_use?: RubricUse | null;
   photo_sharpness?: "class" | "normal" | "relaxed" | "off";
   file_types?: FileType[];
+  /** How students submit it, and where a paper goes ("" for nowhere in particular). */
+  submit_by?: SubmitChoice;
+  submit_note?: string;
   /** The tables or teams that hand in together; null: each student hands in their own. */
   group_set_id?: string | null;
 };
@@ -66,12 +70,24 @@ export async function saveHandIn(courseId: string, handInId: string, settings: H
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("save_hand_in", { p_hand_in_id: handInId, p_settings: clean });
   if (error) return plainError(error);
-  if ("title" in clean || "points" in clean || "rubric_use" in clean) {
+  if ("title" in clean || "points" in clean || "rubric_use" in clean || "submit_by" in clean) {
     revalidatePath(`/classes/${courseId}/units`);
     revalidatePath(`/classes/${courseId}/materials`);
   }
   const points = data && typeof data === "object" && "points" in data ? Number((data as { points: unknown }).points) : undefined;
   return { ok: true, points };
+}
+
+/** Papers the teacher has, or hasn't (docs/how-submitted-design.md): true checked in, false missing, null not checked yet. */
+export async function checkInPapers(courseId: string, handInId: string, assignmentId: string, papers: { studentId: string; got: boolean | null }[]): Promise<HandInResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(handInId) || !isUuid(assignmentId) || !Array.isArray(papers) || papers.length === 0 || papers.length > 500) return invalid;
+  if (!papers.every((p) => p && isUuid(p.studentId) && (p.got === null || typeof p.got === "boolean"))) return invalid;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("check_in_papers", { p_assignment_id: assignmentId, p_rows: papers.map((p) => ({ student_id: p.studentId, got: p.got })) });
+  if (error) return plainError(error);
+  refresh(courseId);
+  return { ok: true };
 }
 
 /** Class settings: the sharpness check for photos of work (each hand-in can override it). */

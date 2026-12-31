@@ -10,6 +10,7 @@ import { filesFor } from "@/lib/content-files-data";
 import type { FileMap } from "@/lib/rich-render";
 import { plainToRichText } from "@/lib/rich-text";
 import { overridden, readRubric, readRubricUse, rowPoints, type RowPoints, type Rubric, type RubricUse } from "@/lib/rubric";
+import { submitChoiceOf, type PaperState, type SubmitChoice } from "@/lib/submit-by";
 import { createClient } from "@/lib/supabase/server";
 
 // The teacher's page for one hand-in (docs/hand-in-grader-calendar-design.md):
@@ -31,6 +32,9 @@ export type TeacherHandIn = {
   /** What students can hand in, and what the class starts new hand-ins with. */
   fileTypes: FileType[];
   classFileTypes: FileType[];
+  /** How students submit it, and where a paper goes. */
+  submitBy: SubmitChoice;
+  submitNote: string;
   /** The tables or teams that hand in together; null: each student hands in their own. */
   groupSetId: string | null;
   /** The class's tables and teams, to choose from. */
@@ -70,6 +74,8 @@ export type HandInStudentRow = {
   ownDueAt: string | null;
   effectiveDueAt: string | null;
   status: "handed_in" | "late" | "missing" | "not_yet" | "excused";
+  /** On paper: checked in, marked missing, or neither yet. */
+  paper: PaperState;
   version: number | null;
   pageCount: number | null;
   handedInAt: string | null;
@@ -100,7 +106,7 @@ export type HandInPage = {
   students: HandInStudentRow[];
   /** More than one person grades this class. */
   together: Together | null;
-  /** Someone has added a page: Remove gives way to Archive. */
+  /** Someone has added a page, or a paper is checked in: Remove gives way to Archive. */
   started: boolean;
 };
 
@@ -115,12 +121,12 @@ export async function getHandInPage(content: ClassWork, handInId: string): Promi
   const periodIds = placed.assignments.map((a) => a.periodId);
   const assignmentIds = placed.assignments.map((a) => a.id);
   const [item, course, cells, own, anyPage, scores, released, defaults, use, together, sets] = await Promise.all([
-    supabase.from("hand_ins").select("id, title, instructions, instructions_html, points, photo_sharpness, file_types, results_release, archived_at, group_set_id").eq("id", handInId).maybeSingle(),
+    supabase.from("hand_ins").select("id, title, instructions, instructions_html, points, photo_sharpness, file_types, submit_by, submit_note, results_release, archived_at, group_set_id").eq("id", handInId).maybeSingle(),
     supabase.from("courses").select("photo_sharpness, hand_in_file_types").eq("id", content.course.id).maybeSingle(),
     assignmentIds.length
       ? supabase
           .from("hand_in_cells")
-          .select("hand_in_assignment_id, class_id, student_id, enrollment_status, effective_due_at, version_id, version, handed_in_at, late, page_count, stitch_status, status")
+          .select("hand_in_assignment_id, class_id, student_id, enrollment_status, effective_due_at, version_id, version, handed_in_at, late, page_count, stitch_status, status, paper")
           .eq("hand_in_id", handInId)
           .limit(20000)
       : Promise.resolve({ data: [], error: null }),
@@ -228,6 +234,7 @@ export async function getHandInPage(content: ClassWork, handInId: string): Promi
         ownDueAt: ownDue.get(`${c.hand_in_assignment_id}:${c.student_id}`) ?? null,
         effectiveDueAt: (c.effective_due_at as string | null) ?? null,
         status: c.status as HandInStudentRow["status"],
+        paper: (c.paper as PaperState) ?? null,
         version: (c.version as number | null) ?? null,
         pageCount: (c.page_count as number | null) ?? null,
         handedInAt: (c.handed_in_at as string | null) ?? null,
@@ -257,6 +264,8 @@ export async function getHandInPage(content: ClassWork, handInId: string): Promi
       classSharpness: ((course.data?.photo_sharpness as Sharpness | undefined) ?? "normal") as Sharpness,
       fileTypes: cleanFileTypes(item.data.file_types) ?? FIRST_FILE_TYPES,
       classFileTypes: cleanFileTypes(course.data?.hand_in_file_types) ?? FIRST_FILE_TYPES,
+      submitBy: submitChoiceOf(item.data.submit_by),
+      submitNote: (item.data.submit_note as string | null) ?? "",
       groupSetId: (item.data.group_set_id as string | null) ?? null,
       groupSets: (sets.data ?? []).map((s) => ({ id: s.id as string, name: s.name as string })),
       archived: item.data.archived_at !== null,
@@ -280,6 +289,6 @@ export async function getHandInPage(content: ClassWork, handInId: string): Promi
       }))
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
     students,
-    started: (anyPage.data ?? []).length > 0,
+    started: (anyPage.data ?? []).length > 0 || students.some((s) => s.paper !== null),
   };
 }

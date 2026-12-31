@@ -1,4 +1,5 @@
 import type { AttentionFlag, AttentionTarget } from "@/lib/attention";
+import type { SubmitBy } from "@/lib/submit-by";
 import type { WatchItem } from "@/lib/dashboard";
 
 // What the teacher's Home lists, and how rows are put together
@@ -144,6 +145,8 @@ export type DatedWork = {
   period: string;
   title: string;
   testKind: "quiz" | "test" | null;
+  /** How students submit it. */
+  submitBy: SubmitBy | null;
   opensAt: string;
   /** For an assessment, when it closes: its grade lock when it has one. */
   dueAt: string | null;
@@ -203,6 +206,8 @@ export const stillOpen = (work: DatedWork[], now: Date) =>
 export const workDate = (w: DatedWork) => (w.kind === "test" ? w.opensAt : w.dueAt!);
 
 export type ComingItem = {
+  /** How students submit it. */
+  submitBy: SubmitBy | null;
   key: string;
   kind: DatedWork["kind"];
   lesson?: true;
@@ -231,7 +236,7 @@ export function comingUp(work: DatedWork[], now: number): ComingItem[] {
     const i = items.get(w.activityId);
     if (!i) {
       items.set(w.activityId, {
-        key: w.activityId, kind: w.kind, ...(w.lesson && { lesson: w.lesson }), title: w.title, courseId: w.courseId, course: w.course, activityId: w.activityId, itemId: w.itemId, testKind: w.testKind,
+        key: w.activityId, kind: w.kind, ...(w.lesson && { lesson: w.lesson }), title: w.title, courseId: w.courseId, course: w.course, activityId: w.activityId, itemId: w.itemId, testKind: w.testKind, submitBy: w.submitBy,
         at, varies: false, periods: [w.period], questions: w.questions, total: w.total, done: w.done,
       });
       continue;

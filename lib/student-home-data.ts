@@ -8,6 +8,8 @@ import type { ScorePart } from "@/lib/score-so-far";
 import { type HomeHomework, type HomeTest } from "@/lib/student-home";
 import { attemptToTake, getMyTests, getMyTestSettings, type StudentAssignment, type StudentCourse } from "@/lib/student-pages-data";
 import { rowsFor } from "@/lib/supabase/rows";
+import { submitByOf, type SubmitBy } from "@/lib/submit-by";
+import { getSubmitWays } from "@/lib/submit-ways-data";
 import { createClient } from "@/lib/supabase/server";
 import { lessonMark } from "@/lib/lessons/kind";
 
@@ -17,6 +19,9 @@ import { lessonMark } from "@/lib/lessons/kind";
 
 /** A homework row, ready to show (the browser sorts it into lists by its local day). */
 export type HomeItem = HomeHomework & {
+  submitBy: SubmitBy;
+  /** On paper, and the teacher hasn't said whether it came in: past due, it isn't Missing. */
+  unchecked: boolean;
   lesson?: true;
   period: string | null;
   /** "1 of 3 skills proficient", "Trial 2 of 3", "Not started". */
@@ -36,7 +41,7 @@ export type HomeItem = HomeHomework & {
   fullScreen?: boolean;
 };
 
-export type HomeTestItem = HomeTest & { period: string | null; href: string; studyHref: string; resources?: LinkedResource[] };
+export type HomeTestItem = HomeTest & { submitBy: SubmitBy; period: string | null; href: string; studyHref: string; resources?: LinkedResource[] };
 
 export type StudentHomeData = {
   /** The student's classes in Home's order and colors (the calendar's class switches). */
@@ -79,6 +84,8 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
         const progress = a.kind === "practice" && !a.answered && !a.excused ? "Not started" : workLine(a);
         return {
           kind: a.kind as "practice" | "lab" | "video" | "handin",
+          submitBy: a.submitBy,
+          unchecked: a.kind === "handin" && a.submitBy !== "online" && a.handIn?.paper !== "missing",
           ...lessonMark(a.lab?.labId),
           id: a.id,
           title: a.title,
@@ -105,12 +112,13 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
       }),
   );
 
-  const [hidden, feed, myTests, own] = await Promise.all([
+  const [hidden, feed, myTests, own, ways] = await Promise.all([
     supabase.from("student_hidden_items").select("item_kind, item_id, hidden_at"),
     supabase.rpc("my_calendar_feed"),
     courses.length ? getMyTests(courses.map((c) => c.id)) : [],
     // What a teacher set for this student alone: another attempt, or their own opening time.
     getMyTestSettings(studentId),
+    getSubmitWays(),
   ]);
   if (hidden.error || feed.error) throw new Error("Could not load your Home.");
 
@@ -173,6 +181,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
         id,
         title: r.title as string,
         kind: r.kind as "quiz" | "test",
+        submitBy: submitByOf("test", ways.get(id))!,
         courseId: course.id,
         className: course.name,
         color: course.color,
