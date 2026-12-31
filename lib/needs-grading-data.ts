@@ -31,6 +31,7 @@ export const getWorkToGrade = cache(async (): Promise<ToGradeRow[] | null> => {
     labId,
     title: (labId && getLab(labId)?.name) || (r.title as string),
     waiting: Number(r.waiting),
+    papers: r.papers === true,
     late: Number(r.late),
     again: Number(r.again),
     oldestAt: r.oldest_at as string,

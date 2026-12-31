@@ -7,6 +7,8 @@ import { LocalTime } from "@/app/ui/local-time";
 import { PageTop } from "@/app/ui/page-top";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
 import type { ClassWork } from "@/lib/class-content";
+import { waitingIn } from "@/lib/needs-grading";
+import { typeScoresPath } from "@/lib/paths";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
 
 type Item = {
@@ -47,7 +49,7 @@ export async function HelperItem({
   const toGrade = (await getWorkToGrade()) ?? [];
   const rows = content.periods
     .filter((p) => !p.archived)
-    .map((p) => ({ period: p, a: item.assignments.find((x) => x.periodId === p.id && !x.archived) ?? null, waiting: toGrade.find((r) => r.activityId === item.activityId && r.periodId === p.id)?.waiting ?? 0 }));
+    .map((p) => ({ period: p, a: item.assignments.find((x) => x.periodId === p.id && !x.archived) ?? null, waiting: waitingIn(toGrade.filter((r) => r.activityId === item.activityId && r.periodId === p.id && !r.papers)), papers: waitingIn(toGrade.filter((r) => r.activityId === item.activityId && r.periodId === p.id && r.papers)) }));
   return (
     <>
       <PageTop>
@@ -69,7 +71,7 @@ export async function HelperItem({
           <Card title="Your periods">
             {rows.length === 0 && <p className="px-5 py-4 text-sm text-slate-600">None of your periods are open.</p>}
             <ul className="divide-y divide-slate-200" data-testid="helper-periods">
-              {rows.map(({ period: p, a, waiting }) => {
+              {rows.map(({ period: p, a, waiting, papers }) => {
                 const opened = a !== null && Date.parse(a.opensAt) <= now;
                 const ends = a ? (a.closesAt ?? a.dueAt ?? null) : null;
                 const closed = Boolean(a?.closesAt && Date.parse(a.closesAt) <= now);
@@ -109,6 +111,12 @@ export async function HelperItem({
                           <Link href={grade(p.id)} className={waiting > 0 ? smallPrimaryButtonClass : smallSecondaryButtonClass} aria-label={`Grade, ${p.label}`}>
                             Grade
                             {waiting > 0 && <ToGradeCount count={waiting} />}
+                          </Link>
+                        )}
+                        {papers > 0 && (
+                          <Link href={typeScoresPath({ key: item.activityId, courseId: content.course.id, periods: [{ id: p.id, papers }] })} className={smallSecondaryButtonClass} aria-label={`Type scores, ${p.label}`}>
+                            Type scores
+                            <ToGradeCount count={papers} />
                           </Link>
                         )}
                       </div>

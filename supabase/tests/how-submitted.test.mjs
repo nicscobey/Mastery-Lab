@@ -177,6 +177,72 @@ test('a missing mark is not work: the hand-in can be removed; taking it from a p
   assert.equal((await s.owner('select 1 from public.hand_in_papers where assignment_id = $1', [x.aid])).length, 0);
 });
 
+test('papers to check in: the same count as asking about each student one by one', async () => {
+  const x = await setup({ by: 'paper', due: -hour });
+  const kids = [x.a, x.b];
+  for (let i = 0; i < 9; i++) kids.push(await enrollStudent(s, x.c.periods[0].code, 'kid'));
+  await s.owner("alter table public.class_enrollment_events disable trigger class_enrollment_events_append_only");
+  await s.owner("update public.class_enrollment_events set occurred_at = now() - interval '9 days' where class_id = $1", [x.c.periods[0].id]);
+  await s.owner("alter table public.class_enrollment_events enable trigger class_enrollment_events_append_only");
+  const slow = async () => (await s.owner(`select count(*)::int as n from public.class_enrollments e join public.hand_in_assignments ha on ha.class_id = e.class_id
+     where ha.id = $1 and e.status = 'active' and not private.is_test_student(e.student_id) and private.open_to(ha.id, e.student_id, ha.opens_at)
+       and coalesce(private.hand_in_due_at(ha.id, e.student_id), now()) < now() + interval '1 day'
+       and not exists (select 1 from public.excused_work w where w.activity_id = $2 and w.student_id = e.student_id)
+       and not exists (select 1 from public.hand_in_versions v where v.assignment_id = ha.id and v.student_id = e.student_id)
+       and private.paper_state(ha.id, e.student_id) is null`, [x.aid, x.act]))[0].n;
+  const same = async (n, what) => assert.deepEqual([await waiting(x), await slow()], [n, n], what);
+  const type = (who, set) => one(x.t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: x.act, student_id: who, set }])]);
+  await same(11, 'nothing said yet');
+  await check(x.t, x.aid, { [kids[0]]: true, [kids[1]]: false, [kids[2]]: false });
+  await same(8, 'in, and marked missing');
+  await type(kids[3], 70);
+  await type(kids[4], 0);
+  await same(7, 'a typed score, and a typed zero');
+  await one(x.t, 'select public.set_work_excused($1, $2, true)', [x.act, kids[5]]);
+  await same(6, 'excused');
+  await one(x.t, 'select public.set_hand_in_student_due($1, $2, $3)', [x.aid, kids[2], at(3 * hour)]);
+  await same(7, 'more time after a missing mark, due within a day');
+  await one(x.t, 'select public.set_hand_in_student_due($1, $2, $3)', [x.aid, kids[6], at(72 * hour)]);
+  await same(6, 'due in three days');
+  await s.owner("insert into public.work_student_dates (assignment_id, class_id, student_id, kind, opens_at) values ($1, $2, $3, 'handin', now() + interval '1 hour')", [x.aid, x.c.periods[0].id, kids[7]]);
+  await same(5, 'it opens later for one');
+  await save(x, { submit_by: 'either' });
+  await handIn(kids[8], x.aid);
+  assert.equal(await waiting(x), await slow());
+  await s.as(x.t, 'select public.open_test_student($1)', [x.c.periods[0].id]);
+  assert.equal(await waiting(x), await slow());
+  await s.as(x.t, 'select public.remove_student($1, $2)', [x.c.periods[0].id, kids[9]]);
+  assert.equal(await waiting(x), await slow());
+  await one(x.t, 'select public.update_hand_in_assignment($1, $2, null)', [x.aid, at(-48 * hour)]);
+  assert.equal(await waiting(x), await slow(), 'no due time');
+});
+
+test('needs grading: papers that are in wait for a typed score, in rows of their own', async () => {
+  const x = await setup({ by: 'either' });
+  const rows = async () => (await s.as(x.t, 'select papers, waiting, late, again, oldest_at, cardinality(handed_in_at) as n from public.work_to_grade()')).map((r) => [r.papers, r.waiting]).sort();
+  const left = async () => (await s.owner(`select private.paper_to_grade($1, e.student_id, $2) as w from public.class_enrollments e where e.class_id = $3`, [x.aid, x.act, x.c.periods[0].id])).filter((r) => r.w).length;
+  const type = (who, set) => one(x.t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: x.act, student_id: who, set }])]);
+  assert.deepEqual(await rows(), []);
+  await check(x.t, x.aid, { [x.a]: true, [x.b]: true });
+  assert.deepEqual([await rows(), await left()], [[[true, 2]], 2]);
+  // Handed in online too: the file is what's graded.
+  await handIn(x.b, x.aid);
+  assert.deepEqual([await rows(), await left()], [[[false, 1], [true, 1]], 1]);
+  await type(x.a, 0);
+  assert.deepEqual([await rows(), await left()], [[[false, 1]], 0], 'a zero is a score');
+  await type(x.a, null);
+  await one(x.t, 'select public.set_work_excused($1, $2, true)', [x.act, x.a]);
+  assert.deepEqual(await rows(), [[false, 1]], 'excused');
+  await one(x.t, 'select public.set_work_excused($1, $2, false)', [x.act, x.a]);
+  await check(x.t, x.aid, { [x.a]: false });
+  assert.deepEqual(await rows(), [[false, 1]], 'marked missing');
+  await check(x.t, x.aid, { [x.a]: true });
+  const stranger = await createTeacher(s, admin);
+  assert.deepEqual(await s.as(stranger, 'select * from public.work_to_grade()'), []);
+  await one(x.t, 'select public.set_hand_in_archived($1, true)', [x.item]);
+  assert.deepEqual(await rows(), []);
+});
+
 test('no files where it is on paper or in class; what was handed in stays and counts', async () => {
   const x = await setup({ due: 24 * hour });
   await handIn(x.a, x.aid);

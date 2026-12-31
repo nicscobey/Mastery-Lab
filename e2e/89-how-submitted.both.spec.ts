@@ -149,6 +149,18 @@ test("4. checking in papers: missing only when the teacher says so, and undone",
   await page.goto(`/classes/${w.courseId}/hand-ins/${w.past.item}?tab=results`);
   await expect(page.getByTestId("hand-in-result-row")).toContainText("Checked in");
   await look(page, "results");
+  // It's in and has no score: Needs grading lists it, and its scores are typed in Grades.
+  await page.goto("/");
+  await settled(page);
+  const waits = page.getByTestId("to-grade-item").filter({ hasText: "Reading notes" });
+  await expect(waits).toHaveCount(1);
+  await expect(waits.getByRole("link", { name: "Grade Reading notes" })).toHaveCount(0);
+  await look(page, "home-needs-grading");
+  await waits.getByRole("link", { name: "Type scores for Reading notes, 1 paper waiting" }).click();
+  await expect(page).toHaveURL(/\/grades\?.*to_grade/);
+  await expect(page.getByText("Reading notes").filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText("Lab report").filter({ visible: true })).toHaveCount(0);
+  await look(page, "grades-needs-grading");
   // Not due yet: nobody can be marked missing.
   await page.goto(`/classes/${w.courseId}/hand-ins/${w.paper.item}/check-in`);
   await expect(page.getByTestId("mark-missing")).toBeDisabled();
@@ -166,9 +178,11 @@ test("5. choosing it in Settings: a draft saves by itself; open work waits for S
   await choice.getByRole("radio", { name: /^On paper/ }).check();
   await expect(page.getByTestId("hand-in-file-types")).toHaveCount(0);
   await page.getByTestId("hand-in-submit-note").fill("On my desk");
+  await expect(page.getByTestId("save-bar")).toBeVisible();
   await look(page, "settings");
   await page.getByTestId("save-changes").click();
-  await expect(page.getByTestId("change-bar")).toHaveCount(0);
+  await expect(page.getByTestId("saved-bar")).toBeVisible();
+  await expect(page.getByTestId("save-bar")).toHaveCount(0);
   await signIn(page, w.student.email, `/hand-ins/${w.online.given}`);
   await expect(page.getByTestId("submit-note")).toContainText("On my desk");
   await expect(page.getByTestId("hand-in-draft")).toHaveCount(0);
@@ -210,6 +224,9 @@ test("6b. a score typed in Grades shows on the hand-in's own page; in class, nob
   await signIn(page, w.teacherEmail, `/classes/${w.courseId}/hand-ins/${w.past.item}?tab=results`);
   await expect(page.getByTestId("hand-in-score").first()).toHaveText(/^8 \/ 10|^80 \/ 100/);
   await expect(page.getByTestId("hand-in-results-count")).toContainText("all graded");
+  await page.goto("/");
+  await settled(page);
+  await expect(page.getByTestId("to-grade-item").filter({ hasText: "Reading notes" })).toHaveCount(0);
   await look(page, "results-scored");
   // The score says it's in: there's no tick to take off.
   await page.goto(`/classes/${w.courseId}/hand-ins/${w.past.item}/check-in`);
@@ -226,6 +243,9 @@ test("6b. a score typed in Grades shows on the hand-in's own page; in class, nob
   await page.goto(`/classes/${w.courseId}/work`);
   await settled(page);
   await expect(page.getByText("Handed in on paper", { exact: true })).toHaveCount(1);
+  const presentation = page.getByTestId("student-assignment").filter({ hasText: "Element presentation" });
+  await expect(presentation).toContainText("Done");
+  await expect(presentation).not.toContainText("Handed in");
 });
 
 test("7. an observer sees it too, and teacher Home says it", async ({ page }) => {

@@ -15,6 +15,8 @@ export type ToGradeRow = {
   activityId: string;
   title: string;
   waiting: number;
+  /** Papers the teacher has: their scores are typed in Grades. An item with files too has a row for each. */
+  papers?: boolean;
   late: number;
   /** Graded before, then handed in again. */
   again: number;
@@ -36,7 +38,9 @@ export type ToGradeItem = {
   oldestAt: string;
   handedInAt: string[];
   waiting: number;
-  periods: { id: string; label: string; waiting: number }[];
+  /** How many of them are papers. */
+  papers: number;
+  periods: { id: string; label: string; waiting: number; papers: number }[];
 };
 
 /** One entry per item, the one waiting longest first; its periods in order. */
@@ -56,6 +60,7 @@ export function toGradeItems(rows: ToGradeRow[]): ToGradeItem[] {
       oldestAt: r.oldestAt,
       handedInAt: [],
       waiting: 0,
+      papers: 0,
       periods: [],
     };
     item.late += r.late;
@@ -63,7 +68,13 @@ export function toGradeItems(rows: ToGradeRow[]): ToGradeItem[] {
     item.waiting += r.waiting;
     item.handedInAt.push(...r.handedInAt);
     if (Date.parse(r.oldestAt) < Date.parse(item.oldestAt)) item.oldestAt = r.oldestAt;
-    item.periods.push({ id: r.periodId, label: r.period, waiting: r.waiting });
+    const papers = r.papers ? r.waiting : 0;
+    item.papers += papers;
+    const period = item.periods.find((p) => p.id === r.periodId);
+    if (period) {
+      period.waiting += r.waiting;
+      period.papers += papers;
+    } else item.periods.push({ id: r.periodId, label: r.period, waiting: r.waiting, papers });
     items.set(r.activityId, item);
   }
   return [...items.values()]

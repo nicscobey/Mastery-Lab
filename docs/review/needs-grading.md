@@ -35,6 +35,8 @@ select has_function_privilege('authenticated', 'public.work_to_grade()', 'execut
    newest version has no score. A note alone isn't a score; a zero is. Work
    handed in again after a score counts, and is marked "handed in again".
    Excused work, removed students, archived work and the Test student don't.
+   Papers that are checked in with no typed score are listed too, since
+   `papers-follow-up.md`: files open the grader, papers open Grades.
 3. **"Waiting since"** is when the oldest of that work was handed in.
 4. **The first 6 pieces of work show;** the rest open under "N more to grade".
 5. **"21 to grade" in Units opens the hand-in's Results,** where every period is

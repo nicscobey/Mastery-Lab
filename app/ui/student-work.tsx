@@ -314,7 +314,7 @@ function HandInRow({ a, action, showClass }: { a: StudentAssignment; action: Ret
       <span className="w-[17rem] max-w-full lg:w-60 text-sm text-slate-600 tabular-nums">{handInLine(a)}</span>
       {a.state === "done" ? (
         <Link href={action.page} className="min-w-24 text-right lg:w-32 text-sm font-medium text-accent-700 hover:text-accent-800">
-          {a.handIn?.status === "handed_in" ? "Handed in" : "Done"}
+          {a.handIn?.status === "handed_in" && !(a.submitBy === "class" && a.handIn.pageCount === null) ? "Handed in" : "Done"}
         </Link>
       ) : (
         <Link href={action.href} className="min-w-24 text-right lg:w-32 text-sm font-semibold text-brand-700 underline underline-offset-2">

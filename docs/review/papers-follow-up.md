@@ -1,0 +1,44 @@
+# Papers, four follow-ups
+
+Branch `claude/papers-follow-up`, on release 12 (`ac6f17f3`). Not live.
+
+1. **Units opens faster.** Its count of papers to check in is worked out all at
+   once. With 20 paper hand-ins and 150 students: about 350 ms before, 25 ms
+   now, and 7 ms once they're all in. The counts are the same.
+2. **Papers with no score are in Needs grading**, on Home, the class's page and
+   the helpers' page, with **Type scores**, which opens Grades on that work. A
+   semester's "left to grade" counts them. Files keep their Grade buttons, and
+   work handed in both ways shows both.
+3. **Unit work says "Done"** for scored work done in class, not "Handed in".
+4. A line in `e2e/89-how-submitted` waited for a bar by a name that doesn't
+   exist, so it checked nothing. It waits for the real one now.
+
+## Database
+
+`20271214235930_mastery_lab_papers_to_grade.sql` (December 14, 2027, 23:59:30),
+before the app. It changes three functions that only read, `papers_to_check_in`,
+`work_to_grade` (one more column, `papers`) and `private.term_left`, and adds
+`private.paper_to_grade`. Nothing stored changes. Until the new app is up, the
+old one can show a period's button twice for work handed in both ways.
+
+Needs grading is asked for on every teacher's page. Its part for papers takes
+about 5 ms with 3,000 papers in and scored.
+
+**Many schools** must start from this text of the three functions.
+
+## Decisions to look at
+
+1. A paper waits from when it was checked in, not from when the work was due.
+2. A typed zero is a score, as it is for files.
+3. Work done in class never waits: nothing says who did it.
+4. In Grades, a paper with a typed score is no longer under Needs grading.
+
+## Hand test
+
+1. In Materials, set a hand-in to **On paper** and assign it.
+2. Open Check in papers and tick two students. On Home, Needs grading lists it
+   with 2 papers.
+3. Press **Type scores**. Grades shows only that work.
+4. Type both scores. On Home, it's gone from the list.
+5. Set another to **In class**, type a score, share it, and open the unit as a
+   student: it says **Done**.

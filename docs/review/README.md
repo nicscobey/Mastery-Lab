@@ -1,5 +1,8 @@
 # Waiting for you
 
+- **Papers in Needs grading** (`claude/papers-follow-up`, on top of release 12,
+  not live): papers with no score are on Home's list, and Units counts papers
+  faster. One database change. A 5-step hand test is in `papers-follow-up.md`.
 - **How each assignment is submitted** (`claude/how-submitted`, not live): Online,
   On paper, Either one or In class, shown wherever work is listed, and Check in
   papers. One database change. A 9-step hand test is in `how-submitted.md`.

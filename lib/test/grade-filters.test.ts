@@ -96,6 +96,10 @@ test("statuses: a cell can be in more than one", () => {
   const late = cell({ kind: "handin", status: "late_score_pending" });
   assert.deepEqual([hasStatus(late, "late"), hasStatus(late, "to_grade"), hasStatus(late, "graded"), hasStatus(null, "missing")], [true, true, false, false]);
   assert.equal(hasStatus(cell({ status: "graded", toGrade: true }), "to_grade"), true, "a newer version waits");
+  // A paper that's in waits until its score is typed. Files wait for the grader's.
+  const paper = { kind: "handin", status: "score_pending", toGrade: false } as const;
+  const typed = { filled: null, curve: null, set: 0 };
+  assert.deepEqual([hasStatus(cell(paper), "to_grade"), hasStatus(cell({ ...paper, change: typed }), "to_grade"), hasStatus(cell({ ...paper, toGrade: true, change: typed }), "to_grade")], [true, false, true]);
   assert.equal(hasStatus(cell({ status: "submitted", unshared: true }), "not_shared"), true);
   assert.equal(hasStatus(cell({ status: "submitted", lateDeduction: 5 }), "late"), true);
 });

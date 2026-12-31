@@ -43,6 +43,9 @@ that can't be read the page says so; it never guesses "Online".
   by itself. Units shows "3 to check in" from the day before it's due.
 - A score above 0 typed in Grades counts as checked in. A typed score shows on
   the hand-in's Results and in Check in papers too, where files have no score.
+- A paper that's checked in with no score is in Needs grading on Home and the
+  class's page, with "Type scores", which opens Grades on that work. It waits
+  from the time it was checked in. A semester's "left to grade" counts it too.
 - Marked missing follows the class's rule for missing work, as online work does.
   It holds for the due time it was marked after: given more time, the paper is
   not checked in yet, and stays so until the teacher says otherwise. It holds
@@ -50,7 +53,8 @@ that can't be read the page says so; it never guesses "Online".
 - A missing mark isn't work: it doesn't stop Remove. Taking the hand-in from
   the period is refused, since the mark would be lost.
 - For a group, one paper is enough: a tick is for everyone in the group.
-- "In class" is done once its time passes. A score is typed in Grades.
+- "In class" is done once its time passes. A score is typed in Grades. Scored,
+  the student's Unit work says "Done", never "Handed in".
 - The Test student has no papers.
 
 `private.paper_state` answers "in", "missing" or nothing for one student.
