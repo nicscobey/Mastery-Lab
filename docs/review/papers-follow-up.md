@@ -45,6 +45,9 @@ about 5 ms with 3,000 papers in and scored.
 6. As before, "Curve scores" leaves out scores typed where there was none, so
    papers can't be curved. Worth changing if teachers ask.
 
+7. A paper from a student who joined after the due time counts in a semester's
+   "left to grade", but isn't in Needs grading. Files have the same difference.
+
 ## Hand test
 
 1. In Materials, set a hand-in to **On paper** and assign it.
