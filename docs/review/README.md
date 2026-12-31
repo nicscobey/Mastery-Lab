@@ -35,7 +35,8 @@ Each has a recommended answer in the place named.
 # A refused page is checked in the same way until you're back (Dec 30, 2026): not live
 
 Branch `claude/refused-start`, on `claude/shared-browser-start-2`. Also a clearer line for a teacher or observer on a
-student's own link to a lab. No migration. Review: `docs/review/refused-start.md`.
+student's own link to a lab, why a quiz the teacher grades in full has no numbers in its results, and an attempt a
+teacher gave counts as work to do on the class page. No migration. Review: `docs/review/refused-start.md`.
 
 # Esc in a box, on a slow Mac (Dec 30, 2026): live since Dec 30, `07e1f1ff`
 

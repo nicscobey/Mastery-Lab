@@ -349,7 +349,7 @@ function TestRow({
           {a.dueAt && (
             <>
               {showClass || a.mode === "graded" ? " · " : ""}
-              {t.status === "closed" || t.status === "submitted" ? "closed" : "closes"} <LocalTime value={a.dueAt} />
+              {t.status === "closed" || t.past ? "closed" : "closes"} <LocalTime value={a.dueAt} />
             </>
           )}
         </p>

@@ -134,6 +134,7 @@ test.describe("student", () => {
     const work = [{ period: 0, studentId: seed.studentId, submit: true }];
     const given = make("Given again quiz", { periods, work }).assignments[0];
     const everyone = make("Everyone twice quiz", { attempts: { allowed: 2 }, periods, work }).assignments[0];
+    make("Over already quiz", { periods: [{ classId: p2.id, opensMinutes: -180, dueMinutes: -120, lockMinutes: -60, release: "on_submit" }], work });
     const row = (id: string) => page.locator(`[data-testid="home-test"][data-test-id="${id}"]`);
     // The class page: how much of the quiz's unit is done, its row, and Up next.
     const unit = (title: string) => page.getByTestId("student-unit").filter({ hasText: `${title} unit` });
@@ -167,6 +168,10 @@ test.describe("student", () => {
     await expect(row(given).getByRole("link", { name: /^Start/ })).toHaveCount(0);
     await classPage("0 of 1 done", false);
     await expect(inUnit).toContainText("Attempt 2 opens");
+    // Handed in, "closes" until it has.
+    await expect(inUnit).toContainText("closes ");
+    await expect(unit("Everyone twice quiz").getByTestId("student-assignment")).toContainText("closes ");
+    await expect(unit("Over already quiz").getByTestId("student-assignment")).toContainText("closed ");
 
     // Open now, and closing before the rest of the work is due: first in Up next.
     await give(at(-1), at(0.02));

@@ -61,6 +61,8 @@ export type StudentTest = {
   anotherAttempt: boolean;
   /** An attempt their teacher gave them alone, still to take, as on Home (`takeAgain`): the work isn't done yet. `opensAt`: when it does, if it's later. */
   toTake: { attempt: number; opensAt: string | null } | null;
+  /** Past the time it closes for them. */
+  past: boolean;
   /** Attempts so far. */
   attemptsUsed: number;
   /** Points the class's late policy took off (once released). */
@@ -710,6 +712,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
         pointsPossible: row.points_possible === null ? null : num(row.points_possible),
         anotherAttempt: Boolean(row.another_attempt),
         toTake: again && { attempt: again.attempt, opensAt: again.status === "upcoming" ? again.opensAt : null },
+        past: row.my_close_at !== null && Date.parse(row.my_close_at as string) <= now.getTime(),
         attemptsUsed: Number(row.attempts_used ?? 0),
         lateDeduction: Number(row.late_deduction ?? 0),
       },
