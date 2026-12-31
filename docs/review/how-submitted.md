@@ -43,7 +43,22 @@ tests. Functions both branches change are rebuilt from this one's text.
 
 ## Checks
 
-CHECKS_HERE
+In the cloud, on this branch:
+
+- Type check clean; lint has no errors.
+- Unit: 1,569 passed. One older test, of fetching pages from the internet
+  (`safe-fetch`), can't finish in the cloud container and wasn't changed.
+- Database: 1,223 passed, 0 failed.
+- Browser, Chromium, everything the cloud can run: 1,005 passed, 1 failed, 9
+  not reached because of it. The failure was `89-investigation-lab`, whose lab
+  was due four days ahead and so was missing from "Done this week" from
+  Thursday to Sunday. It is an older problem, fixed here with the same change
+  as the faster-labs branch; the whole file then passes.
+- Browser, WebKit: this feature's tests, the class page, observers, Materials,
+  moving things in Units, and releasing scores: 45 passed.
+
+Not run yet: a separate retest, GitHub's checks (the rest of WebKit), and the
+Mac-only set.
 
 ## Hand test
 
