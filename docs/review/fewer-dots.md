@@ -67,7 +67,12 @@ Each way was measured against a very fine picture of the same frozen moment
 ## Checks
 
 - Typecheck and lint clean. Unit 1,570 passed, 0 failed.
-- The full checks are running (Mac-only set and GitHub).
+- Mac-only set: 175 passed, 0 failed.
+- GitHub: the first run had one failure, in `89-investigation-lab`, which this
+  branch doesn't touch. The test made its lab due four days ahead and looked
+  for it under "Done this week" on My work, so it failed from Thursday to
+  Sunday. The lab is now due this week, and the test checks the same things.
+  The full run after that fix: see the branch's latest run.
 
 Not checked: a computer other than this Mac.
 

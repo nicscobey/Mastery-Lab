@@ -52,7 +52,7 @@ async function solve(page: Page, jar: Jar, tests: TestId[], wrongFirst = false) 
 const labRow = (page: Page) => page.getByTestId("student-assignment").filter({ has: page.getByRole("link", { name: LAB, exact: true }) });
 
 test.beforeAll(() => {
-  const [a, b] = script("assign-lab.mjs", "unlabeled-jar", `${p2.id},${p3.id}`, "graded").split("\n");
+  const [a, b] = script("assign-lab.mjs", "unlabeled-jar", `${p2.id},${p3.id}`, "graded", "", "this-week").split("\n");
   assignment = { p2: a, p3: b };
 });
 
